@@ -101,6 +101,9 @@ public class SanbakaGame extends GameScreenRenderer {
     }
 
     public void startGameLoop() {
+        // The fully loaded game is now replacing the loading screen; start its menu BGM immediately.
+        if (screen == TITLE) sanbaka.assets.SoundManager.playBgm("bgm_main_menu.wav");
+        else sanbaka.assets.SoundManager.updateBgm(this);
         timer.start();
     }
 

@@ -43,6 +43,7 @@ public final class SoundManager {
 
     private static volatile String currentTrackName = null;
     private static volatile String targetTrackName = null;
+    private static volatile String loadingTrackName = null;
     private static volatile Clip currentClip = null;
 
     // Lớp âm thanh môi trường (Ambience Layer) phát song song với BGM (ví dụ tiếng mưa Ngày 2)
@@ -183,28 +184,31 @@ public final class SoundManager {
 
         String clean = trackName.trim();
         synchronized (LOCK) {
-            if (clean.equalsIgnoreCase(targetTrackName) && currentClip != null && (currentClip.isRunning() || isPaused)) {
-                return; // Đang chạy hoặc pause đúng bài này, không xếp hàng nạp lại
+            if (clean.equalsIgnoreCase(targetTrackName)) {
+                if (currentClip != null && (currentClip.isRunning() || isPaused)) return;
+                if (clean.equalsIgnoreCase(loadingTrackName)) return;
+            } else {
+                targetTrackName = clean;
             }
-            targetTrackName = clean;
+            loadingTrackName = clean;
         }
 
         EXECUTOR.execute(() -> loadAndStartBgm(clean));
     }
 
     private static void loadAndStartBgm(String trackName) {
-        synchronized (LOCK) {
-            if (!trackName.equalsIgnoreCase(targetTrackName)) return;
-        }
-
-        File file = findAudioFile(trackName);
-        if (file == null || !file.exists()) {
-            // Không tìm thấy file âm thanh trên đĩa, dừng BGM hiện tại để tránh phát nhầm bài cũ
-            stopBgm();
-            return;
-        }
-
         try {
+            synchronized (LOCK) {
+                if (!trackName.equalsIgnoreCase(targetTrackName)) return;
+            }
+
+            File file = findAudioFile(trackName);
+            if (file == null || !file.exists()) {
+                // Không tìm thấy file âm thanh trên đĩa, dừng BGM hiện tại để tránh phát nhầm bài cũ
+                stopBgm();
+                return;
+            }
+
             // Đóng clip cũ nếu có
             Clip oldClip;
             synchronized (LOCK) {
@@ -236,6 +240,10 @@ public final class SoundManager {
             }
         } catch (Exception e) {
             System.err.println("[SoundManager] Không thể phát BGM " + trackName + ": " + e.getMessage());
+        } finally {
+            synchronized (LOCK) {
+                if (trackName.equalsIgnoreCase(loadingTrackName)) loadingTrackName = null;
+            }
         }
     }
 
@@ -246,6 +254,7 @@ public final class SoundManager {
         synchronized (LOCK) {
             targetTrackName = null;
             currentTrackName = null;
+            loadingTrackName = null;
             isPaused = false;
             pausePositionUs = 0;
             if (currentClip != null) {
@@ -712,16 +721,11 @@ public final class SoundManager {
     // Nhạc nền mặc định cho mọi đoạn hội thoại (tạm thời áp dụng toàn bộ file này):
     private static volatile String defaultDialogueBgm = "bgm_room_dialog.wav";
 
-    static {
-        DIALOGUE_BGM_MAP.put("SECRET ENDING", "bgm_ending_se.wav");
-    }
-
     /**
      * Gán nhạc nền riêng cho một phân đoạn hội thoại cụ thể.
      * Ví dụ:
      *   SoundManager.setDialogueBgm("TẮC ĐƯỜNG", "bgm_day5_jam.wav");
      *   SoundManager.setDialogueBgm("SAU KHI THI", "bgm_exam_hall.wav");
-     *   SoundManager.setDialogueBgm("SECRET ENDING", "bgm_ending_se.wav");
      */
     public static void setDialogueBgm(String keyword, String bgmFileName) {
         if (keyword != null && bgmFileName != null) {
@@ -738,6 +742,48 @@ public final class SoundManager {
         }
     }
 
+    private static boolean isSecretEndingDialog(GameState state, int index) {
+        if (state == null || state.lines == null || state.lines.isEmpty()) return false;
+        int idx = Math.max(0, Math.min(index, state.lines.size() - 1));
+        for (int i = idx; i >= 0; i--) {
+            sanbaka.model.Line line = state.lines.get(i);
+            if (line.who != null && line.who.startsWith("@")) {
+                return line.who.startsWith("@SE ·");
+            }
+        }
+        return false;
+    }
+
+    private static boolean isDay5DateMusicSegment(GameState state, int index) {
+        if (state == null || state.day != 4 || state.lines == null || state.lines.isEmpty()) return false;
+
+        int afterExamIndex = -1;
+        int dateStart = -1;
+        int dateEnd = state.lines.size();
+        for (int i = 0; i < state.lines.size(); i++) {
+            String who = state.lines.get(i).who;
+            if ("@NGÀY 5 · SAU KHI THI".equals(who)) afterExamIndex = i;
+            else if (afterExamIndex >= 0 && "@Một lúc sau...".equals(who)) {
+                dateStart = i;
+                break;
+            }
+        }
+        if (dateStart < 0) return false;
+
+        for (int i = dateStart + 1; i < state.lines.size(); i++) {
+            String who = state.lines.get(i).who;
+            if (who != null && who.startsWith("@")) {
+                dateEnd = i;
+                break;
+            }
+        }
+
+        int idx = Math.max(0, Math.min(index, state.lines.size() - 1));
+        if (idx >= dateStart && idx < dateEnd) return true;
+        // The happy-ending screen is reached with the dialogue index sitting on the next section marker.
+        return state.screen == GameState.ENDING_HE && idx == dateEnd;
+    }
+
     /**
      * Lấy bài BGM phù hợp cho đoạn hội thoại hiện tại.
      */
@@ -747,6 +793,25 @@ public final class SoundManager {
         }
 
         int idx = Math.max(0, Math.min(state.dialogIndex, state.lines.size() - 1));
+
+        if (isDay5DateMusicSegment(state, idx) && hasAudio("bgm_svbk.wav")) {
+            return "bgm_svbk.wav";
+        }
+
+        if (isSecretEndingDialog(state, idx)) {
+            int endingMusicStart = Integer.MAX_VALUE;
+            for (int i = 0; i < state.lines.size(); i++) {
+                sanbaka.model.Line line = state.lines.get(i);
+                if ("Dẫn truyện".equals(line.who) && line.text != null
+                        && line.text.startsWith("Thắng từ từ đứng dậy")) {
+                    endingMusicStart = i;
+                    break;
+                }
+            }
+            if (idx >= endingMusicStart && hasAudio("bgm_ending_se.wav")) {
+                return "bgm_ending_se.wav";
+            }
+        }
 
         // 1. Tìm tiêu đề phân cảnh gần nhất (dòng bắt đầu bằng @)
         String currentSection = "";
@@ -1059,6 +1124,9 @@ public final class SoundManager {
 
         // 4. Kết thúc Happy Ending / Secret Ending
         if (screen == GameState.ENDING_HE) {
+            if (isDay5DateMusicSegment(state, state.dialogIndex) && hasAudio("bgm_svbk.wav")) {
+                return "bgm_svbk.wav";
+            }
             return hasAudio("bgm_ending_he.wav") ? "bgm_ending_he.wav" : null;
         }
         if (screen == GameState.ENDING_SE) {
@@ -1067,6 +1135,9 @@ public final class SoundManager {
 
         // 5. Minigame Mario
         if (screen == GameState.MARIO) {
+            if (isSecretEndingDialog(state, state.dialogIndex)) {
+                return getDialogueBgm(state);
+            }
             return hasAudio("bgm_mario_8bit.wav") ? "bgm_mario_8bit.wav" : null;
         }
 
@@ -1131,6 +1202,13 @@ public final class SoundManager {
             return getDialogueBgm(state);
         }
         if (screen == GameState.CARD && state.cardMain != null && state.cardMain.contains("SAU KHI THI")) {
+            return getDialogueBgm(state);
+        }
+        if (screen == GameState.CARD && isDay5DateMusicSegment(state, state.dialogIndex)) {
+            return getDialogueBgm(state);
+        }
+        if (screen == GameState.CARD && "SAU BUỔI HẸN HÒ".equals(state.cardMain)
+                && isSecretEndingDialog(state, state.dialogIndex)) {
             return getDialogueBgm(state);
         }
 

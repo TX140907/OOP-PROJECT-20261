@@ -207,6 +207,8 @@ public class GameRoadRenderer extends GameCharacterRenderer {
         } else if (day == 1 && map2CurbSlowFactor < 0.98) {
             drawBoatCurbSplash(g, player.x, player.y, (1.0 - map2CurbSlowFactor) / 0.50, now);
         }
+        // On the hot day, the sunlight haze should tint the gate too.
+        if (day == HOT_DAY && fy > 0) SchoolBuilding.drawFinishGateForeground(g, 0, fy, W, this);
         // thời tiết
         if (day == 1) {
             g.setColor(new Color(10, 24, 50, 30));
@@ -271,8 +273,8 @@ public class GameRoadRenderer extends GameCharacterRenderer {
             }
             g.setStroke(STROKE_1F);
         }
-        // Keep the gate artwork above vehicles, scenery and weather effects.
-        if (fy > 0) SchoolBuilding.drawFinishGateForeground(g, 0, fy, W, this);
+        // Keep the gate above vehicles on other days; hot-day light is layered over it above.
+        if (day != HOT_DAY && fy > 0) SchoolBuilding.drawFinishGateForeground(g, 0, fy, W, this);
     }
 
     private void drawFinishApproach(Graphics2D g, double finishY, double scroll,

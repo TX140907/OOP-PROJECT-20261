@@ -149,6 +149,7 @@ public abstract class GameStory extends GameMenuState {
         marioIntroMode = true;
         marioIntroDialogueMode = false;
         marioIntroDialogueStartedAt = 0;
+        lastBeepCharCount = 0;
         marioRewardDrawerOpenAt = 0;
         screen = MARIO;
         requestFocusInWindow();

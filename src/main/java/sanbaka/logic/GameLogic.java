@@ -135,6 +135,11 @@ public class GameLogic extends GameStory {
             }
         } else if (screen == MARIO && marioIntroMode && marioIntroDialogueMode) {
             lastBeepCharCount = updateDialogueBeep(now, marioIntroDialogueStartedAt, "Trò gì đây... Hình như là Mario!", lastBeepCharCount);
+        } else if (screen == MARIO && marioStoryMode && isDialogTyping()) {
+            if (dialogIndex >= 0 && dialogIndex < lines.size()) {
+                Line currentLine = lines.get(dialogIndex);
+                lastBeepCharCount = updateDialogueBeep(now, typedDialogStartedAt, currentLine.text, lastBeepCharCount);
+            }
         } else if (screen == ROAD && isBossIntroDialogueActive()) {
             if (boss.dialogueStartedAt == 0) boss.dialogueStartedAt = now;
             boss.dialogueBeepCharCount = updateDialogueBeep(now, boss.dialogueStartedAt, BossEnemy.INTRO_DIALOGUE_TEXT, boss.dialogueBeepCharCount);
@@ -1688,6 +1693,8 @@ public class GameLogic extends GameStory {
                 if (marioIntroMode) {
                     if (!marioIntroDialogueMode) {
                         marioIntroDialogueMode = true;
+                        marioIntroDialogueStartedAt = System.currentTimeMillis();
+                        lastBeepCharCount = 0;
                     } else {
                         if (revealMarioIntroDialogueImmediatelyIfTyping()) {
                             repaint();
