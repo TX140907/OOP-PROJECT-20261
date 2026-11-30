@@ -315,7 +315,16 @@ public class GameScreenRenderer extends GameMenuRenderer {
         countFrame();
         long perfStart = PERF_LOG_ENABLED ? System.nanoTime() : 0L;
         super.paintComponent(gg);
-        Graphics2D g=(Graphics2D)gg;
+        Graphics2D g = (Graphics2D) gg.create();
+        double scale = Math.min(getWidth() / (double) W, getHeight() / (double) H);
+        if (!Double.isFinite(scale) || scale <= 0) scale = 1.0;
+        double offsetX = (getWidth() - W * scale) / 2.0;
+        double offsetY = (getHeight() - H * scale) / 2.0;
+        g.setColor(Color.BLACK);
+        g.fillRect(0, 0, getWidth(), getHeight());
+        g.translate(offsetX, offsetY);
+        g.scale(scale, scale);
+        g.clipRect(0, 0, W, H);
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_SPEED);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
@@ -373,6 +382,16 @@ public class GameScreenRenderer extends GameMenuRenderer {
             Toolkit.getDefaultToolkit().sync();
         }
         if (PERF_LOG_ENABLED) recordPerformance(true, System.nanoTime() - perfStart);
+        g.dispose();
+    }
+
+    public Point toGameCoordinates(int componentX, int componentY) {
+        double scale = Math.min(getWidth() / (double) W, getHeight() / (double) H);
+        if (!Double.isFinite(scale) || scale <= 0) scale = 1.0;
+        double offsetX = (getWidth() - W * scale) / 2.0;
+        double offsetY = (getHeight() - H * scale) / 2.0;
+        return new Point((int) Math.floor((componentX - offsetX) / scale),
+                (int) Math.floor((componentY - offsetY) / scale));
     }
 
     boolean roomAwake() {

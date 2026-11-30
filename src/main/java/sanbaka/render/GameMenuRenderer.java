@@ -5,9 +5,14 @@ import sanbaka.state.GameState;
 
 import java.awt.*;
 import java.awt.geom.*;
+import java.awt.image.VolatileImage;
 
 /** Vẽ menu chính, chọn cảnh, tạm dừng và hướng dẫn. */
 public class GameMenuRenderer extends GameRoadRenderer {
+    private VolatileImage backdropCache;
+    private Image cachedBackdropSource;
+    private long cachedBackdropVersion = Long.MIN_VALUE;
+
     void drawMenuIcon(Graphics2D g, String id, double cx, double cy, Color c) {
         Stroke old = g.getStroke();
         g.setColor(c);
@@ -97,13 +102,45 @@ public class GameMenuRenderer extends GameRoadRenderer {
 
     void drawSharpBackdrop(Graphics2D g, Image img) {
         if (img == null) return;
-        Object oldInterp = g.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
-        Object oldRender = g.getRenderingHint(RenderingHints.KEY_RENDERING);
-        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-        g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-        g.drawImage(img, 0, 0, W, H, null);
-        if (oldInterp != null) g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, oldInterp);
-        if (oldRender != null) g.setRenderingHint(RenderingHints.KEY_RENDERING, oldRender);
+        GraphicsConfiguration configuration = getGraphicsConfiguration();
+        if (configuration == null) {
+            g.drawImage(img, 0, 0, W, H, null);
+            return;
+        }
+
+        boolean animatedBackdrop = img == dialogBackground;
+        long version = animatedBackdrop ? dialogBackgroundVersion : 0;
+        int validation = backdropCache == null
+                ? VolatileImage.IMAGE_INCOMPATIBLE : backdropCache.validate(configuration);
+        if (validation == VolatileImage.IMAGE_INCOMPATIBLE) {
+            if (backdropCache != null) backdropCache.flush();
+            backdropCache = configuration.createCompatibleVolatileImage(W, H, Transparency.OPAQUE);
+            cachedBackdropSource = null;
+        }
+
+        boolean refresh = validation == VolatileImage.IMAGE_RESTORED
+                || cachedBackdropSource != img || cachedBackdropVersion != version;
+        if (refresh) {
+            do {
+                Graphics2D cacheGraphics = backdropCache.createGraphics();
+                cacheGraphics.setComposite(AlphaComposite.Src);
+                cacheGraphics.setColor(Color.BLACK);
+                cacheGraphics.fillRect(0, 0, W, H);
+                cacheGraphics.setComposite(AlphaComposite.SrcOver);
+                cacheGraphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                        RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                cacheGraphics.drawImage(img, 0, 0, W, H, null);
+                cacheGraphics.dispose();
+            } while (backdropCache.contentsLost());
+            cachedBackdropSource = img;
+            cachedBackdropVersion = version;
+        }
+
+        if (backdropCache.contentsLost()) {
+            g.drawImage(img, 0, 0, W, H, null);
+        } else {
+            g.drawImage(backdropCache, 0, 0, W, H, null);
+        }
     }
 
     void drawSoftBackground(Graphics2D g) {

@@ -10,6 +10,7 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
+import java.nio.file.Path;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -25,6 +26,48 @@ public final class VideoBackgroundPlayer {
     private static final int MF_SOURCE_READERF_ENDOFSTREAM = 0x2;
 
     private VideoBackgroundPlayer() {}
+
+    private static final class NativeFrameConverter {
+        private final MemorySegment context;
+        private final MemorySegment outputPixels;
+        private final MethodHandle convertFrame;
+
+        private NativeFrameConverter(MemorySegment context, MemorySegment outputPixels, MethodHandle convertFrame) {
+            this.context = context;
+            this.outputPixels = outputPixels;
+            this.convertFrame = convertFrame;
+        }
+
+        static NativeFrameConverter create(Linker linker, Arena arena, int sourceWidth, int sourceHeight,
+                                           int stride, int targetWidth, int targetHeight) {
+            File libraryFile = new File("build/native/SanbakaVideoConverter.dll");
+            if (!libraryFile.isFile()) return null;
+            try {
+                SymbolLookup library = SymbolLookup.libraryLookup(Path.of(libraryFile.getAbsolutePath()), arena);
+                MethodHandle create = linker.downcallHandle(library.find("create_video_converter").orElseThrow(),
+                        FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
+                                ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
+                MethodHandle convert = linker.downcallHandle(library.find("convert_video_frame").orElseThrow(),
+                        FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+                                ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+                MemorySegment context = (MemorySegment) create.invokeExact(
+                        sourceWidth, sourceHeight, stride, targetWidth, targetHeight);
+                if (context.equals(MemorySegment.NULL)) return null;
+                MemorySegment output = arena.allocate((long) targetWidth * targetHeight * Integer.BYTES,
+                        Integer.BYTES);
+                return new NativeFrameConverter(context, output, convert);
+            } catch (Throwable unavailable) {
+                return null;
+            }
+        }
+
+        boolean convert(MemorySegment nv12, int[] output) throws Throwable {
+            int result = (int) convertFrame.invokeExact(context, nv12, outputPixels);
+            if (result != 0) return false;
+            MemorySegment.copy(outputPixels, ValueLayout.JAVA_INT, 0, output, 0, output.length);
+            return true;
+        }
+    }
 
     public static boolean startLoopingVideo(
             File videoFile,
@@ -54,6 +97,8 @@ public final class VideoBackgroundPlayer {
                         FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
                 MethodHandle mfCreateMediaType = linker.downcallHandle(mfplat.find("MFCreateMediaType").orElseThrow(),
                         FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+                MethodHandle mfCreateAttributes = linker.downcallHandle(mfplat.find("MFCreateAttributes").orElseThrow(),
+                        FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
                 MethodHandle mfCreateSourceReader = linker.downcallHandle(mfrw.find("MFCreateSourceReaderFromURL").orElseThrow(),
                         FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
 
@@ -67,8 +112,29 @@ public final class VideoBackgroundPlayer {
                     urlSeg.set(ValueLayout.JAVA_CHAR_UNALIGNED, i * 2L, urlChars[i]);
                 }
 
+                // Prefer Windows' hardware Media Foundation transforms. If this machine or
+                // codec cannot create the accelerated reader, retry with the normal reader.
+                MemorySegment sourceReaderAttributes = MemorySegment.NULL;
+                MemorySegment ppAttributes = arena.allocate(ValueLayout.ADDRESS);
+                int attributesHr = (int) mfCreateAttributes.invokeExact(ppAttributes, 1);
+                if (attributesHr >= 0) {
+                    MemorySegment attributes = ppAttributes.get(ValueLayout.ADDRESS, 0);
+                    MemorySegment hardwareTransforms = arena.allocate(16);
+                    putGuid(hardwareTransforms, 0xa634a91c, (short) 0x822b, (short) 0x41b9,
+                            (byte) 0xa4, (byte) 0x94, (byte) 0x4d, (byte) 0xe4,
+                            (byte) 0x64, (byte) 0x36, (byte) 0x12, (byte) 0xb0);
+                    MethodHandle setUint32 = linker.downcallHandle(vtableFunc(attributes, 21),
+                            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+                                    ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+                    attributesHr = (int) setUint32.invokeExact(attributes, hardwareTransforms, 1);
+                    if (attributesHr >= 0) sourceReaderAttributes = attributes;
+                }
+
                 MemorySegment ppReader = arena.allocate(ValueLayout.ADDRESS);
-                hr = (int) mfCreateSourceReader.invokeExact(urlSeg, MemorySegment.NULL, ppReader);
+                hr = (int) mfCreateSourceReader.invokeExact(urlSeg, sourceReaderAttributes, ppReader);
+                if (hr < 0 && !sourceReaderAttributes.equals(MemorySegment.NULL)) {
+                    hr = (int) mfCreateSourceReader.invokeExact(urlSeg, MemorySegment.NULL, ppReader);
+                }
                 if (hr < 0) return;
                 MemorySegment reader = ppReader.get(ValueLayout.ADDRESS, 0);
 
@@ -99,6 +165,19 @@ public final class VideoBackgroundPlayer {
                 MethodHandle setCurrentMediaType = linker.downcallHandle(vtableFunc(reader, 7),
                         FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
                 hr = (int) setCurrentMediaType.invokeExact(reader, FIRST_VIDEO_STREAM, MemorySegment.NULL, mediaType);
+                if (hr < 0 && !sourceReaderAttributes.equals(MemorySegment.NULL)) {
+                    // Some hardware transforms cannot provide the requested NV12 output.
+                    // Recreate the reader without acceleration so playback still works.
+                    hr = (int) mfCreateSourceReader.invokeExact(urlSeg, MemorySegment.NULL, ppReader);
+                    if (hr >= 0) {
+                        reader = ppReader.get(ValueLayout.ADDRESS, 0);
+                        setCurrentMediaType = linker.downcallHandle(vtableFunc(reader, 7),
+                                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+                                        ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+                        hr = (int) setCurrentMediaType.invokeExact(reader, FIRST_VIDEO_STREAM,
+                                MemorySegment.NULL, mediaType);
+                    }
+                }
                 if (hr < 0) return;
 
                 MemorySegment ppCurType = arena.allocate(ValueLayout.ADDRESS);
@@ -234,8 +313,11 @@ public final class VideoBackgroundPlayer {
                     chromaWy[y] = (int) Math.round((cfy - cy0) * 256.0);
                 }
 
-                byte[] rawBytes = new byte[stride * srcH * 3 / 2];
-                int[] lumaBuffer = new int[targetW * targetH];
+                int requiredBytes = stride * srcH * 3 / 2;
+                NativeFrameConverter nativeConverter = NativeFrameConverter.create(
+                        linker, arena, srcW, srcH, stride, targetW, targetH);
+                byte[] rawBytes = nativeConverter == null ? new byte[requiredBytes] : null;
+                int[] lumaBuffer = nativeConverter == null ? new int[targetW * targetH] : null;
 
                 MemorySegment pStreamIdx = arena.allocate(ValueLayout.JAVA_INT);
                 MemorySegment pFlags = arena.allocate(ValueLayout.JAVA_INT);
@@ -302,25 +384,32 @@ public final class VideoBackgroundPlayer {
                             hr = (int) lock.invokeExact(buffer, ppbData, pcbMax, pcbCur);
                             if (hr == 0) {
                                 int curLen = pcbCur.get(ValueLayout.JAVA_INT, 0);
-                                int minBytes = rawBytes.length;
+                                int minBytes = requiredBytes;
                                 if (curLen >= minBytes) {
                                     MemorySegment raw = ppbData.get(ValueLayout.ADDRESS, 0).reinterpret(minBytes);
-                                    MemorySegment.copy(raw, ValueLayout.JAVA_BYTE, 0, rawBytes, 0, minBytes);
-
                                     int[] dstPixels = ((DataBufferInt) currentWrite.getRaster().getDataBuffer()).getData();
-                                    decodeUniformCoverSharp(
-                                            rawBytes,
-                                            lumaBuffer,
-                                            dstPixels,
-                                            targetW,
-                                            targetH,
-                                            lumaX0, lumaX1, lumaX2, lumaX3,
-                                            lumaWx0, lumaWx1, lumaWx2, lumaWx3,
-                                            lumaY0, lumaY1, lumaY2, lumaY3,
-                                            lumaWy0, lumaWy1, lumaWy2, lumaWy3,
-                                            chromaX0, chromaX1, chromaWx,
-                                            chromaY0, chromaY1, chromaWy
-                                    );
+                                    boolean convertedNatively = nativeConverter != null
+                                            && nativeConverter.convert(raw, dstPixels);
+                                    if (!convertedNatively) {
+                                        if (rawBytes == null) {
+                                            rawBytes = new byte[requiredBytes];
+                                            lumaBuffer = new int[targetW * targetH];
+                                        }
+                                        MemorySegment.copy(raw, ValueLayout.JAVA_BYTE, 0, rawBytes, 0, minBytes);
+                                        decodeUniformCoverSharp(
+                                                rawBytes,
+                                                lumaBuffer,
+                                                dstPixels,
+                                                targetW,
+                                                targetH,
+                                                lumaX0, lumaX1, lumaX2, lumaX3,
+                                                lumaWx0, lumaWx1, lumaWx2, lumaWx3,
+                                                lumaY0, lumaY1, lumaY2, lumaY3,
+                                                lumaWy0, lumaWy1, lumaWy2, lumaWy3,
+                                                chromaX0, chromaX1, chromaWx,
+                                                chromaY0, chromaY1, chromaWy
+                                        );
+                                    }
 
                                     onFrameReady.accept(currentWrite);
                                     BufferedImage tmp = currentRead;

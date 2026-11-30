@@ -106,6 +106,7 @@ public abstract class GameState extends JPanel implements ActionListener, KeyLis
     public long marioIntroDialogueStartedAt = 0;
     public long marioRewardDrawerOpenAt = 0;
     public volatile java.awt.image.BufferedImage dialogBackground;
+    public volatile long dialogBackgroundVersion;
     public volatile boolean videoFrameDirty = false;
     public java.awt.image.BufferedImage afterExamBackground;
     public java.awt.image.BufferedImage afterExamRainBackground;

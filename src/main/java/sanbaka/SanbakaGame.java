@@ -1,6 +1,7 @@
 package sanbaka;
 
 import java.awt.Dimension;
+import java.awt.Point;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import java.awt.Font;
@@ -32,8 +33,9 @@ public class SanbakaGame extends GameScreenRenderer {
         // loadProgress(); // Bỏ dấu // khi game hoàn thiện để nạp tiến trình đã lưu.
         addMouseListener(new java.awt.event.MouseAdapter() {
             @Override public void mousePressed(java.awt.event.MouseEvent e) {
+                Point p = toGameCoordinates(e.getX(), e.getY());
                 if (e.getButton() == java.awt.event.MouseEvent.BUTTON1) {
-                    handleClick(e.getX(), e.getY());
+                    handleClick(p.x, p.y);
                 }
                 requestFocusInWindow();
                 repaint();
@@ -43,8 +45,12 @@ public class SanbakaGame extends GameScreenRenderer {
             }
         });
         addMouseMotionListener(new java.awt.event.MouseMotionAdapter() {
-            @Override public void mouseMoved(java.awt.event.MouseEvent e) { onMouse(e.getX(), e.getY()); repaint(); }
-            @Override public void mouseDragged(java.awt.event.MouseEvent e) { onMouse(e.getX(), e.getY()); repaint(); }
+            @Override public void mouseMoved(java.awt.event.MouseEvent e) {
+                Point p = toGameCoordinates(e.getX(), e.getY()); onMouse(p.x, p.y); repaint();
+            }
+            @Override public void mouseDragged(java.awt.event.MouseEvent e) {
+                Point p = toGameCoordinates(e.getX(), e.getY()); onMouse(p.x, p.y); repaint();
+            }
         });
         timer.setCoalesce(true);
         // Khởi động thread giữ độ phân giải timer 1ms cho Windows OS (tránh trễ 15.6ms)
@@ -242,6 +248,7 @@ public class SanbakaGame extends GameScreenRenderer {
                                 () -> screen != ROAD && screen != AIR && screen != EXAM && screen != ENDING_BE && screen != ENDING_HE && screen != ENDING_SE && screen != MARIO,
                                 frame -> {
                                     dialogBackground = frame;
+                                    dialogBackgroundVersion++;
                                     videoFrameDirty = true;
                                 }
                         ), "OpeningVideoStartupThread");
@@ -281,19 +288,10 @@ public class SanbakaGame extends GameScreenRenderer {
     static {
         if (System.getProperty("os.name", "").toLowerCase().contains("win")) {
             if (System.getProperty("sun.java2d.d3d") == null) {
-                System.setProperty("sun.java2d.d3d", "true");
-            }
-            if (System.getProperty("sun.java2d.transaccel") == null) {
-                System.setProperty("sun.java2d.transaccel", "true");
-            }
-            if (System.getProperty("sun.java2d.ddforcevram") == null) {
-                System.setProperty("sun.java2d.ddforcevram", "true");
-            }
-            if (System.getProperty("sun.java2d.noddraw") == null) {
-                System.setProperty("sun.java2d.noddraw", "false");
+                System.setProperty("sun.java2d.d3d", "false");
             }
             if (System.getProperty("sun.java2d.opengl") == null) {
-                System.setProperty("sun.java2d.opengl", "false");
+                System.setProperty("sun.java2d.opengl", "true");
             }
             if (System.getProperty("sun.awt.noerasebackground") == null) {
                 System.setProperty("sun.awt.noerasebackground", "true");
@@ -347,6 +345,7 @@ public class SanbakaGame extends GameScreenRenderer {
                             loadingTitleFont);
                     SwingUtilities.invokeLater(() -> {
                         frame.setContentPane(game);
+                        frame.setResizable(true);
                         frame.pack();
                         frame.setLocationRelativeTo(null);
                         game.startGameLoop();
