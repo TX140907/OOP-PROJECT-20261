@@ -29,6 +29,8 @@ public class SanbakaGame extends GameScreenRenderer {
         findCallRange();
         buildScenes();
         progress.accept(32);
+        sanbaka.assets.ArtAssets.preloadAll(value -> progress.accept(32 + value * 14 / 100));
+        progress.accept(46);
 
         // loadProgress(); // Bỏ dấu // khi game hoàn thiện để nạp tiến trình đã lưu.
         addMouseListener(new java.awt.event.MouseAdapter() {
@@ -104,6 +106,7 @@ public class SanbakaGame extends GameScreenRenderer {
         progress.accept(99);
         sanbakaExpressionImages.put("wedding_xau_ho", loadSanbakaExpression("sanbaka_vay_cuoi", "xau_ho.png"));
         progress.accept(100);
+        prepareMenuTransitionPages();
     }
 
     public void startGameLoop() {
@@ -120,37 +123,35 @@ public class SanbakaGame extends GameScreenRenderer {
         };
         for (String resource : resources) {
             try (java.io.InputStream in = SanbakaGame.class.getResourceAsStream(resource)) {
-                if (in != null) return scaleExpressionImage(javax.imageio.ImageIO.read(in));
+                if (in != null) return resizeExpressionImage(javax.imageio.ImageIO.read(in), folder);
             } catch (Exception ignored) {}
         }
 
         java.io.File imageFile = new java.io.File(new java.io.File("assets/expression", folder), fileName);
         if (!imageFile.isFile()) return null;
         try {
-            return scaleExpressionImage(javax.imageio.ImageIO.read(imageFile));
+            return resizeExpressionImage(javax.imageio.ImageIO.read(imageFile), folder);
         } catch (java.io.IOException ignored) {
             return null;
         }
     }
 
-    private java.awt.image.BufferedImage scaleExpressionImage(java.awt.image.BufferedImage source) {
+    private java.awt.image.BufferedImage resizeExpressionImage(java.awt.image.BufferedImage source, String folder) {
         if (source == null) return null;
-        int targetH = (int) Math.round(H * 1.25);
+        int targetH = 1500;
+        if (source.getHeight() <= targetH) return source;
         int targetW = (int) Math.round(source.getWidth() * (targetH / (double) source.getHeight()));
-        if (source.getWidth() == targetW && source.getHeight() == targetH) return source;
-        java.awt.image.BufferedImage scaled = new java.awt.image.BufferedImage(
+        java.awt.image.BufferedImage resized = new java.awt.image.BufferedImage(
                 targetW, targetH, java.awt.image.BufferedImage.TYPE_INT_ARGB);
-        java.awt.Graphics2D g = scaled.createGraphics();
+        java.awt.Graphics2D g = resized.createGraphics();
         g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
                 java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
         g.setRenderingHint(java.awt.RenderingHints.KEY_RENDERING,
                 java.awt.RenderingHints.VALUE_RENDER_QUALITY);
-        g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,
-                java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
         g.drawImage(source, 0, 0, targetW, targetH, null);
         g.dispose();
         source.flush();
-        return scaled;
+        return resized;
     }
 
     private java.awt.image.BufferedImage loadAfterExamBackground(String fileName) {

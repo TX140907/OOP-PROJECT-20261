@@ -116,6 +116,7 @@ public final class SoundManager {
     };
 
     private static volatile boolean prevCurbOnFire = false;
+    private static volatile boolean prevCurbScraping = false;
     private static volatile boolean prevInBikeRoad = false;
     private static volatile boolean prevBoatTurningLeft = false;
     private static volatile boolean prevBoatTurningRight = false;
@@ -1056,6 +1057,17 @@ public final class SoundManager {
         });
     }
 
+    private static void stopSfx(String sfxName) {
+        if (sfxName == null || sfxName.isBlank()) return;
+        EXECUTOR.execute(() -> {
+            Clip clip = SFX_CACHE.get(sfxName);
+            if (clip != null && clip.isOpen()) {
+                clip.stop();
+                clip.setFramePosition(0);
+            }
+        });
+    }
+
     /**
      * Phát tiếng beep gõ chữ retro (Undertale style) cho mỗi ký tự trong hội thoại.
      */
@@ -1538,6 +1550,7 @@ public final class SoundManager {
             }
         }
         prevCurbOnFire = false;
+        prevCurbScraping = false;
         prevInBikeRoad = false;
         prevBoatTurningLeft = false;
         prevBoatTurningRight = false;
@@ -1583,6 +1596,7 @@ public final class SoundManager {
             prevBoatTurningLeft = state.left;
             prevBoatTurningRight = state.right;
             prevCurbOnFire = false;
+            prevCurbScraping = false;
             prevInBikeRoad = false;
         } else {
             setLoopChannel(CH_BOAT_MOTOR, false, 0.28f);
@@ -1600,14 +1614,17 @@ public final class SoundManager {
             setLoopChannel(CH_CURB_SPARKS, scrapingCurb, 0.40f);
             setLoopChannel(CH_CURB_FIRE_BURN, burningCurb, 0.45f);
 
-            if (prevInBikeRoad && engineRunning) {
-                if (!prevCurbOnFire && state.curbOnFire) {
-                    playSfx("curb_fire_ignite.wav", 0.65f);
-                } else if (prevCurbOnFire && !state.curbOnFire) {
-                    playSfx("curb_fire_extinguish.wav", 0.55f);
-                }
+            if (engineRunning && scrapingCurb && !prevCurbScraping) {
+                playSfx("curb_fire_ignite.wav", 0.65f);
+            }
+            if (prevCurbScraping && !scrapingCurb) {
+                stopSfx("curb_fire_ignite.wav");
+            }
+            if (prevInBikeRoad && engineRunning && prevCurbOnFire && !state.curbOnFire) {
+                playSfx("curb_fire_extinguish.wav", 0.55f);
             }
             prevCurbOnFire = state.curbOnFire;
+            prevCurbScraping = scrapingCurb;
             prevInBikeRoad = engineRunning;
         }
     }

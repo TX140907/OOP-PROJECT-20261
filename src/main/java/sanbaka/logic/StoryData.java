@@ -81,7 +81,7 @@ public class StoryData {
             "Thắng: ...Bác nói thật ạ?",
             "Chủ trọ: Cháu thử tìm xem, biết đâu có thật!",
             "Thắng: Dạ vâng ạ!",
-            "Thắng: Đi thôi mày. nhanh ko làm cổ đông cho trường giờ"
+            "Thắng: Đi thôi mày, nhanh ko làm cổ đông cho trường giờ!"
         );
         add(lines, "NGÀY 2 · SAU KHI THI",
             "Sanbaka: Anh đây rồi! Sao ướt hết thế này?",

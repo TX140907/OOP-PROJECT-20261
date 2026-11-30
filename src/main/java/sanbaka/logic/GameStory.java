@@ -328,7 +328,7 @@ public abstract class GameStory extends GameMenuState {
         Line current = lines.get(idx);
         if (isDirectKomoriLine(current)) return classifyKomoriExpression(current.text);
         if (!current.who.equals("Thắng")) return null;
-        if (current.text.startsWith("Đi thôi mày. nhanh ko làm cổ đông cho trường giờ")) return "binh_thuong";
+        if (current.text.startsWith("Đi thôi mày, nhanh ko làm cổ đông cho trường giờ!")) return "binh_thuong";
         if (current.text.startsWith("Mày cười cái chó gì, nhanh tao còn đi thi!")) return "cuoi_nhe_rang";
         if (current.text.equals("…") && idx + 1 < lines.size()
                 && lines.get(idx + 1).text.startsWith("Mày cười cái chó gì, nhanh tao còn đi thi!")) {

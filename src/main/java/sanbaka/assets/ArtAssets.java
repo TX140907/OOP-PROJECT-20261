@@ -5,9 +5,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.Files;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.IntConsumer;
 import javax.imageio.ImageIO;
 
 /** Nạp PNG đặt trong assets hoặc classpath; ảnh vắng mặt thì dùng hình vẽ Java. */
@@ -17,8 +20,47 @@ public final class ArtAssets {
     private ArtAssets() {}
 
     public static BufferedImage load(String objectFolder, String imageName) {
-        String relative = objectFolder + "/" + imageName;
+        String relative = objectFolder == null || objectFolder.isBlank()
+                ? imageName : objectFolder + "/" + imageName;
         return CACHE.computeIfAbsent(relative, ArtAssets::read).orElse(null);
+    }
+
+    /** Decode every object sprite during the splash instead of stalling on its first draw. */
+    public static void preloadAll(IntConsumer progress) {
+        IntConsumer listener = progress == null ? value -> {} : progress;
+        Path root = Paths.get("assets", "objects");
+        if (!Files.isDirectory(root)) {
+            listener.accept(100);
+            return;
+        }
+
+        try (var files = Files.walk(root)) {
+            List<Path> images = files.filter(Files::isRegularFile)
+                    .filter(ArtAssets::isImageFile)
+                    .toList();
+            int total = images.size();
+            if (total == 0) {
+                listener.accept(100);
+                return;
+            }
+            listener.accept(0);
+            for (int i = 0; i < total; i++) {
+                Path image = images.get(i);
+                String folder = root.relativize(image.getParent()).toString().replace('\\', '/');
+                load(folder, image.getFileName().toString());
+                if ((i + 1) % 4 == 0 || i + 1 == total) {
+                    listener.accept((i + 1) * 100 / total);
+                }
+            }
+        } catch (IOException ignored) {
+            listener.accept(100);
+        }
+    }
+
+    private static boolean isImageFile(Path path) {
+        String name = path.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+        return name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg")
+                || name.endsWith(".gif");
     }
 
     /** Tạo BufferedImage tương thích trực tiếp với phần cứng GPU (VRAM) để vẽ nhanh nhất. */

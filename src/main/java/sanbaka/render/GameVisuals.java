@@ -15,6 +15,7 @@ import sanbaka.model.Confetti;
 
 /** Lớp hỗ trợ vẽ các chi tiết đồ họa thủ công bằng Java 2D Graphics. */
 public class GameVisuals extends GameLogic {
+    private static final int AVATAR_CACHE_SCALE = 2;
     private static final Color GINGER_C1 = new Color(255, 105, 90, 48);
     private static final Color GINGER_C2 = new Color(255, 90, 75, 92);
     private static final Color GINGER_C3 = new Color(245, 75, 55, 160);
@@ -353,15 +354,20 @@ public class GameVisuals extends GameLogic {
         BufferedImage cached = AVATAR_CIRCLE_CACHE.get(cacheKey);
         int pad = 4;
         if (cached == null) {
-            int size = (r + pad) * 2;
-            cached = ArtAssets.createCompatibleImage(size, size);
+            int logicalSize = (r + pad) * 2;
+            int cacheSize = logicalSize * AVATAR_CACHE_SCALE;
+            cached = ArtAssets.createCompatibleImage(cacheSize, cacheSize);
             Graphics2D sg = cached.createGraphics();
             sg.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            sg.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            sg.scale(AVATAR_CACHE_SCALE, AVATAR_CACHE_SCALE);
             renderAvatarCircle(sg, kind, r + pad, r + pad, r);
             sg.dispose();
             AVATAR_CIRCLE_CACHE.put(cacheKey, cached);
         }
-        g.drawImage(cached, cx - r - pad, cy - r - pad, null);
+        int logicalSize = (r + pad) * 2;
+        g.drawImage(cached, cx - r - pad, cy - r - pad,
+                logicalSize, logicalSize, null);
     }
 
     private void renderAvatarCircle(Graphics2D g, int kind, int cx, int cy, int r) {

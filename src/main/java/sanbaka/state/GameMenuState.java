@@ -18,6 +18,7 @@ public abstract class GameMenuState extends GameState {
     public final java.util.List<Scene> scenes = new ArrayList<>();
     public final java.util.List<MenuButton> btns = new ArrayList<>();
     public int maxScene = -1;           // cảnh xa nhất đã mở khóa
+    public long sceneUnlockVersion;
     public boolean won = false;         // đã thắng game (HE) chưa
     public int cardNext = CARD_TO_DIALOG;
     public int fadeDialogIndex = 0;
@@ -90,6 +91,7 @@ public abstract class GameMenuState extends GameState {
         int i = sceneIndex(type, dayIdx);
         if (i > maxScene) {
             maxScene = i;
+            sceneUnlockVersion++;
             saveProgress();
         }
     }
