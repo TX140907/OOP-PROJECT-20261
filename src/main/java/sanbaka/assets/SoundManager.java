@@ -77,6 +77,7 @@ public final class SoundManager {
 
     private static final Map<String, Clip> SFX_CACHE = new ConcurrentHashMap<>();
     private static final Map<String, Long> SFX_LAST_PLAYED = new ConcurrentHashMap<>();
+    private static final Map<String, Float> SFX_VOLUME_FACTORS = new ConcurrentHashMap<>();
 
     // Kênh lặp âm thanh phương tiện & vật lý mặt đường (Player Audio Layer)
     private static final class LoopChannel {
@@ -511,6 +512,15 @@ public final class SoundManager {
                 applyClipVolume(ch.clip, volume * effectsVolume * ch.volumeFactor);
             }
         }
+        for (Map.Entry<String, Clip> entry : SFX_CACHE.entrySet()) {
+            float factor = SFX_VOLUME_FACTORS.getOrDefault(entry.getKey(), 1.0f);
+            applyClipVolume(entry.getValue(), volume * effectsVolume * factor);
+        }
+        if (dialogueBeepPool != null) {
+            for (Clip clip : dialogueBeepPool) {
+                applyClipVolume(clip, volume * effectsVolume * 0.7f);
+            }
+        }
     }
 
     /**
@@ -710,15 +720,18 @@ public final class SoundManager {
     private static void applyClipVolume(Clip clip, float targetVol) {
         if (clip != null && clip.isOpen()) {
             try {
+                boolean silent = muted || targetVol <= 0f;
                 if (clip.isControlSupported(BooleanControl.Type.MUTE)) {
                     BooleanControl muteControl = (BooleanControl) clip.getControl(BooleanControl.Type.MUTE);
-                    muteControl.setValue(muted);
+                    muteControl.setValue(silent);
                 }
                 if (clip.isControlSupported(FloatControl.Type.MASTER_GAIN)) {
                     FloatControl gain = (FloatControl) clip.getControl(FloatControl.Type.MASTER_GAIN);
-                    if (muted || targetVol <= 0.001f) {
+                    if (silent) {
                         gain.setValue(gain.getMinimum());
                     } else {
+                        // targetVol is the normalized linear amplitude (0..1); convert it
+                        // to decibels only because MASTER_GAIN accepts dB, preserving the ratio.
                         float dB = (float) (Math.log10(targetVol) * 20.0);
                         dB = Math.max(gain.getMinimum(), Math.min(gain.getMaximum(), dB));
                         gain.setValue(dB);
@@ -1060,6 +1073,7 @@ public final class SoundManager {
     public static void playSfx(String sfxName, float volumeFactor) {
         if (muted || sfxName == null || sfxName.isBlank()) return;
         float clampedFactor = Math.max(0.0f, Math.min(1.0f, volumeFactor));
+        SFX_VOLUME_FACTORS.put(sfxName, clampedFactor);
         EXECUTOR.execute(() -> {
             try {
                 Clip clip = getOrLoadSfxClip(sfxName);
@@ -1171,7 +1185,7 @@ public final class SoundManager {
 
         // 6. Cảnh chuyển cảnh bay trực thăng
         if (screen == GameState.AIR) {
-            return "bgm_day5_flight.wav";
+            return null; // Nhường đoạn trực thăng xuất hiện cho SFX helicopter.wav.
         }
 
         // 7. Cảnh thi & Phòng trọ
@@ -1395,8 +1409,9 @@ public final class SoundManager {
         if (isTrafficJamSection(state)) {
             playStreetSound();
             if (isHelicopterSection(state)) {
-                // Khi đến câu trực thăng: thêm tiếng trực thăng heli_rotor_loop.wav đến hết hội thoại
-                playHelicopterSound();
+                // Tiếng helicopter.wav đã được phát một lần khi cảnh trực thăng bắt đầu.
+                // Không phát lại kênh rotor lặp trong suốt phân cảnh.
+                stopHelicopterSound();
             } else {
                 stopHelicopterSound();
             }

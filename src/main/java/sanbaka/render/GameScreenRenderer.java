@@ -354,9 +354,9 @@ public class GameScreenRenderer extends GameMenuRenderer {
             g.drawString("LỜI HỨA TRỌN ĐỜI", x + 18, y + 84);
             g.setFont(new Font("Dialog", Font.PLAIN, 14));
             drawWrapped(g, "Một nhiệm vụ bí mật đã đưa hai người đến bên nhau.",
-                    x + 18, y + 128, w - 36, 19);
+                    x + 18, y + 128, w - 36, 21);
             drawWrapped(g, "Và cuộc hành trình của họ sẽ còn tiếp tục.",
-                    x + 18, y + 174, w - 36, 19);
+                    x + 18, y + 162, w - 36, 21);
             g.setFont(new Font("Dialog", Font.BOLD, 14));
             String prompt = "ENTER / SPACE  ·  VỀ MENU";
             g.drawString(prompt, x + w - 18 - g.getFontMetrics().stringWidth(prompt), y + h - 15);

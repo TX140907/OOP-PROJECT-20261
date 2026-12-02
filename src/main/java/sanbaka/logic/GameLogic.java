@@ -149,6 +149,10 @@ public class GameLogic extends GameStory {
             if (boss.dialogueStartedAt == 0) boss.dialogueStartedAt = now;
             boss.dialogueBeepCharCount = updateDialogueBeep(now, boss.dialogueStartedAt, BossEnemy.INTRO_DIALOGUE_TEXT, boss.dialogueBeepCharCount);
         }
+        if (screen == AIR && !airRevealSoundPlayed && now - airSceneStarted >= 100) {
+            sanbaka.assets.SoundManager.playSfx("helicopter.wav", 0.35f);
+            airRevealSoundPlayed = true;
+        }
         if (screen == AIR && now - airSceneStarted >= 3500) {
             screen = DIALOG;
         }
@@ -1256,6 +1260,7 @@ public class GameLogic extends GameStory {
         } else if (next == CARD_TO_AIR) {
             airSceneShown = true;
             airSceneStarted = now;
+            airRevealSoundPlayed = false;
             screen = AIR;
         } else {
             screen = DIALOG;

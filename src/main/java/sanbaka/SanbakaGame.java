@@ -335,53 +335,64 @@ public class SanbakaGame extends GameScreenRenderer {
         }
     }
 
+    private static void showLoadingAndLoadGame(JFrame frame, SanbakaGame previousGame) {
+        if (previousGame != null) {
+            previousGame.timer.stop();
+            sanbaka.assets.SoundManager.stopBgm();
+            sanbaka.assets.SoundManager.stopHazardAndBossLoops();
+        }
+
+        LoadingScreen loadingScreen = new LoadingScreen();
+        frame.setContentPane(loadingScreen);
+        frame.setResizable(false);
+        frame.pack();
+        frame.setLocationRelativeTo(null);
+        frame.setVisible(true);
+
+        Thread loadingThread = new Thread(() -> {
+            try {
+                loadingScreen.setProgress(25);
+                BufferedImage loadingBackground = LoadingScreen.loadBackground();
+                SwingUtilities.invokeLater(() -> {
+                    loadingScreen.setBackgroundImage(loadingBackground);
+                    loadingScreen.setProgress(28);
+                });
+                Font loadingTitleFont = LoadingScreen.loadTitleFont();
+                SwingUtilities.invokeLater(() -> {
+                    loadingScreen.setTitleFont(loadingTitleFont);
+                    loadingScreen.setProgress(31);
+                });
+                SanbakaGame game = new SanbakaGame(
+                        value -> SwingUtilities.invokeLater(() -> loadingScreen.setProgress(
+                                31 + (int) Math.round((value - 22) * 69.0 / 78.0))),
+                        loadingBackground,
+                        loadingTitleFont);
+                game.restartGameAction = () -> showLoadingAndLoadGame(frame, game);
+                SwingUtilities.invokeLater(() -> {
+                    frame.setContentPane(game);
+                    frame.setResizable(true);
+                    frame.pack();
+                    frame.setLocationRelativeTo(null);
+                    game.startGameLoop();
+                    game.requestFocusInWindow();
+                });
+            } catch (Throwable error) {
+                error.printStackTrace();
+                String message = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
+                SwingUtilities.invokeLater(() -> loadingScreen.setError(message));
+            }
+        }, "SanbakaResourceLoader");
+        loadingThread.setDaemon(true);
+        loadingThread.start();
+    }
+
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
             JFrame frame = new JFrame("Tuần thi của SVBK");
             BufferedImage gameIcon = loadGameIcon();
             if (gameIcon != null) frame.setIconImage(gameIcon);
-            LoadingScreen loadingScreen = new LoadingScreen();
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-            frame.setContentPane(loadingScreen);
-            frame.pack();
-            frame.setResizable(false);
-            frame.setLocationRelativeTo(null);
-            frame.setVisible(true);
-
-            Thread loadingThread = new Thread(() -> {
-                try {
-                    loadingScreen.setProgress(25);
-                    BufferedImage loadingBackground = LoadingScreen.loadBackground();
-                    SwingUtilities.invokeLater(() -> {
-                        loadingScreen.setBackgroundImage(loadingBackground);
-                        loadingScreen.setProgress(28);
-                    });
-                    Font loadingTitleFont = LoadingScreen.loadTitleFont();
-                    SwingUtilities.invokeLater(() -> {
-                        loadingScreen.setTitleFont(loadingTitleFont);
-                        loadingScreen.setProgress(31);
-                    });
-                    SanbakaGame game = new SanbakaGame(
-                            value -> SwingUtilities.invokeLater(() -> loadingScreen.setProgress(
-                                    31 + (int) Math.round((value - 22) * 69.0 / 78.0))),
-                            loadingBackground,
-                            loadingTitleFont);
-                    SwingUtilities.invokeLater(() -> {
-                        frame.setContentPane(game);
-                        frame.setResizable(true);
-                        frame.pack();
-                        frame.setLocationRelativeTo(null);
-                        game.startGameLoop();
-                        game.requestFocusInWindow();
-                    });
-                } catch (Throwable error) {
-                    error.printStackTrace();
-                    String message = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
-                    SwingUtilities.invokeLater(() -> loadingScreen.setError(message));
-                }
-            }, "SanbakaResourceLoader");
-            loadingThread.setDaemon(true);
-            loadingThread.start();
+            showLoadingAndLoadGame(frame, null);
         });
     }
 

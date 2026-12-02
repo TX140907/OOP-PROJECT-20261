@@ -136,6 +136,7 @@ public abstract class GameState extends JPanel implements ActionListener, KeyLis
     public boolean airSceneShown = false;
     public boolean roadPausedForTraffic = false;
     public long airSceneStarted = 0;
+    public boolean airRevealSoundPlayed = false;
     public long roadPausedAt = 0;
     public long lastSpawn = 0;
     public long stageStarted = 0;

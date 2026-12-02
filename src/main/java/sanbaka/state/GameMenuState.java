@@ -28,6 +28,7 @@ public abstract class GameMenuState extends GameState {
     public boolean menuForegroundOnly = false;
     public boolean clearProgressDialog = false;
     public boolean secretHintDialog = false;
+    public Runnable restartGameAction;
     private int draggingVolumeSlider = -1;
     public int menuTransitionFrom = -1;
     public int menuTransitionTo = -1;
@@ -406,6 +407,7 @@ public abstract class GameMenuState extends GameState {
                 mysteryBoxSecured = false;
                 sceneUnlockVersion++;
                 try { java.nio.file.Files.deleteIfExists(SAVE_FILE.toPath()); } catch (Exception ignored) {}
+                if (restartGameAction != null) restartGameAction.run();
             } else if (x >= 490 && x <= 620 && y >= 350 && y <= 398) {
                 clearProgressDialog = false;
             }
