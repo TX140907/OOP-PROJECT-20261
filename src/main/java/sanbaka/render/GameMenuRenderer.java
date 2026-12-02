@@ -293,7 +293,7 @@ public class GameMenuRenderer extends GameRoadRenderer {
         else lockIcon(g, x + h / 2, y + h / 2, new Color(130, 136, 152));
         g.setFont(new Font("Dialog", Font.BOLD, 19));
         g.setColor(!open ? new Color(140, 146, 162) : hv ? Color.WHITE : INK);
-        g.drawString(open || s.type == SC_SECRET ? s.name : "???", (float) (x + h + 2), (float) (y + h * 0.46));
+        g.drawString(open ? s.name : "???", (float) (x + h + 2), (float) (y + h * 0.46));
         g.setFont(new Font("Dialog", Font.PLAIN, 13));
         g.setColor(!open ? new Color(150, 156, 172) : hv ? new Color(255, 255, 255, 230) : new Color(110, 116, 130));
         g.drawString(open ? "Nhấn để chơi" : "Chưa mở khóa", (float) (x + h + 2), (float) (y + h * 0.46 + 21));

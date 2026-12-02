@@ -329,7 +329,7 @@ public class MarioMinigame {
     private void drawOverlayHints(Graphics2D g) {
         g.setFont(new Font("Dialog", Font.BOLD, 13));
         g.setColor(new Color(200, 205, 215));
-        String hint = "[ESC] Tạm dừng  ·  [M] Bỏ qua  ·  [A / D / Mũi tên] Di chuyển  ·  [Space / W] Nhảy  ·  [Shift] Chạy  ·  [R] Chơi lại";
+        String hint = "[ESC] Tạm dừng  ·  [A / D / Mũi tên] Di chuyển  ·  [Space / W] Nhảy  ·  [Shift] Chạy  ·  [R] Chơi lại";
         int tw = g.getFontMetrics().stringWidth(hint);
         g.drawString(hint, (960 - tw) / 2, 630);
 

@@ -89,6 +89,10 @@ public abstract class GameMenuState extends GameState {
     }
 
     public boolean sceneUnlocked(int i) {
+        if (i >= 0 && i < scenes.size() && scenes.get(i).type == SC_SECRET) {
+            int dayFiveAfterScene = sceneIndex(SC_AFTER, 4);
+            return mysteryBoxSecured && dayFiveAfterScene >= 0 && maxScene >= dayFiveAfterScene;
+        }
         return UNLOCK_ALL || i <= maxScene;
     }
 
@@ -405,6 +409,7 @@ public abstract class GameMenuState extends GameState {
                 maxScene = -1;
                 won = false;
                 mysteryBoxSecured = false;
+                mysteryBoxCollected = false;
                 sceneUnlockVersion++;
                 try { java.nio.file.Files.deleteIfExists(SAVE_FILE.toPath()); } catch (Exception ignored) {}
                 if (restartGameAction != null) restartGameAction.run();

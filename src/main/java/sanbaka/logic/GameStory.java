@@ -48,7 +48,6 @@ public abstract class GameStory extends GameMenuState {
         Line current = lines.get(dialogIndex);
         if (current.who.startsWith("@SE ·")) {
             day = 4;
-            if (mysteryBoxCollected || mysteryBoxSecured) unlockScene(SC_SECRET, 4);
             screen = ENDING_HE;
             return;
         }
@@ -85,7 +84,6 @@ public abstract class GameStory extends GameMenuState {
         }
         if (dialogIndex < lines.size() && lines.get(dialogIndex).who.startsWith("@SE ·")) {
             day = 4;
-            if (mysteryBoxCollected || mysteryBoxSecured) unlockScene(SC_SECRET, 4);
             screen = ENDING_HE;
             return;
         }

@@ -70,8 +70,12 @@ public class GameLogic extends GameStory {
         warmUntil = 0;
         mysteryBoxSpawned = false;
         mysteryBoxSpawnedThisStage = false;
+        if (day == 1 || day == HOT_DAY) {
+            // Hộp đã nhặt là vĩnh viễn; lượt chơi mới không kế thừa trạng thái nhặt trong lượt cũ.
+            mysteryBoxCollected = false;
+        }
         if (day == 1) {
-            map2MysteryBoxRolled = !mysteryBoxSecured; // Xuất hiện lại cho tới khi hoàn thành Ngày 4 an toàn
+            map2MysteryBoxRolled = !mysteryBoxSecured;
         }
         floatingTextManager.clear();
         beCause = "";
@@ -182,8 +186,9 @@ public class GameLogic extends GameStory {
                 startFade(FADE_JAM, now);
             }
             else if (elapsed >= getStageDurationMs()) {
-                if (day == HOT_DAY && mysteryBoxCollected && !mysteryBoxSecured) {
+                if ((day == 1 || day == HOT_DAY) && mysteryBoxCollected && !mysteryBoxSecured) {
                     mysteryBoxSecured = true;
+                    sceneUnlockVersion++;
                     saveProgress();
                 }
                 sanbaka.assets.SoundManager.stopWindSound();
@@ -478,8 +483,7 @@ public class GameLogic extends GameStory {
             lastDogSpawn = now + rng.nextInt(640);
             trySpawnStrayDog(now);
         }
-        // Xuất hiện lại ở Màn 2/Màn 4 sau mỗi lượt chưa lấy được; chỉ ngừng
-        // sau khi người chơi đã nhặt và hoàn thành an toàn Ngày 4.
+        // Mystery Box chỉ xuất hiện trên Ngày 2 hoặc Ngày 4, và biến mất vĩnh viễn ngay khi được nhặt.
         if (canSpawn && !mysteryBoxSecured && !mysteryBoxSpawnedThisStage && t >= 7.5 && dur - t > 7.0) {
             boolean shouldSpawn = (day == 1 && map2MysteryBoxRolled) || (day == HOT_DAY);
             if (shouldSpawn) {
