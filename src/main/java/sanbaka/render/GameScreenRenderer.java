@@ -240,10 +240,6 @@ public class GameScreenRenderer extends GameMenuRenderer {
         long now = System.currentTimeMillis();
         g.setColor(happy ? new Color(255, 228, 234) : new Color(221, 230, 239));
         g.fillRect(0, 0, W, H);
-        if (happy) {
-            drawPopper(g, 36, H - 6, 0.5);
-            drawPopper(g, W - 36, H - 6, -0.5);
-        }
         panel(g, 90, 120, 780, 390, Color.WHITE);
         g.setColor(happy ? PINK : new Color(91, 110, 139));
         g.setFont(new Font("Dialog", Font.BOLD, 15));
@@ -318,8 +314,6 @@ public class GameScreenRenderer extends GameMenuRenderer {
             String prompt = "ENTER / SPACE  ·  TIẾP TỤC";
             g.drawString(prompt, x + w - 18 - g.getFontMetrics().stringWidth(prompt), y + h - 15);
         }
-        drawPopper(g, 36, H - 6, 0.5);
-        drawPopper(g, W - 36, H - 6, -0.5);
         drawConfetti(g, now);
     }
 
@@ -343,7 +337,7 @@ public class GameScreenRenderer extends GameMenuRenderer {
         long cardDelayMs = 3000;
         if (elapsed >= cardDelayMs) {
             float fade = Math.min(1f, (elapsed - cardDelayMs) / 900f);
-            int x = 20, y = 190, w = 430, h = 250;
+            int x = 20, y = 210, w = 430, h = 214;
             g.setColor(new Color(0, 0, 0, Math.round(132 * fade)));
             g.fill(new RoundRectangle2D.Double(x, y, w, h, 30, 30));
 
@@ -361,8 +355,6 @@ public class GameScreenRenderer extends GameMenuRenderer {
             String prompt = "ENTER / SPACE  ·  VỀ MENU";
             g.drawString(prompt, x + w - 18 - g.getFontMetrics().stringWidth(prompt), y + h - 15);
         }
-        drawPopper(g, 36, H - 6, 0.5);
-        drawPopper(g, W - 36, H - 6, -0.5);
         drawConfetti(g, now);
     }
 
