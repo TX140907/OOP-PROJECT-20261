@@ -144,11 +144,11 @@ public final class SoundManager {
 
         for (String base : baseDirs) {
             for (String sub : subDirs) {
-                File f = new File(base + "/" + sub + clean);
-                if (f.isFile() && f.length() > 0) return f;
+                File f = AppPaths.findFirstExistingFile(base + "/" + sub + clean);
+                if (f != null && f.length() > 0) return f;
                 if (!clean.toLowerCase().endsWith(".wav")) {
-                    File fw = new File(base + "/" + sub + clean + ".wav");
-                    if (fw.isFile() && fw.length() > 0) return fw;
+                    File fw = AppPaths.findFirstExistingFile(base + "/" + sub + clean + ".wav");
+                    if (fw != null && fw.length() > 0) return fw;
                 }
             }
         }

@@ -28,7 +28,10 @@ public final class ArtAssets {
     /** Decode every object sprite during the splash instead of stalling on its first draw. */
     public static void preloadAll(IntConsumer progress) {
         IntConsumer listener = progress == null ? value -> {} : progress;
-        Path root = Paths.get("assets", "objects");
+        Path root = AppPaths.resolve("assets", "objects");
+        if (!Files.isDirectory(root)) {
+            root = Paths.get("assets", "objects");
+        }
         if (!Files.isDirectory(root)) {
             listener.accept(100);
             return;
@@ -81,8 +84,11 @@ public final class ArtAssets {
 
     private static Optional<BufferedImage> read(String relative) {
         // 1. Thử tìm trực tiếp từ thư mục assets nằm ngoài cùng của dự án
+        Optional<BufferedImage> image = searchFrom(AppPaths.appRoot(), relative);
+        if (image.isPresent()) return image;
+
         Path cwd = Paths.get("").toAbsolutePath();
-        Optional<BufferedImage> image = searchFrom(cwd, relative);
+        image = searchFrom(cwd, relative);
         if (image.isPresent()) return image;
 
         try {

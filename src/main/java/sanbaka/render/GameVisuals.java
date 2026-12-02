@@ -38,6 +38,17 @@ public class GameVisuals extends GameLogic {
         synchronized (AVATAR_IMAGES) {
             return AVATAR_IMAGES.computeIfAbsent(name, key -> {
                 // 1. Nạp trực tiếp từ thư mục assets/avatars ngoài cùng của dự án
+                Path appAvatarDir = sanbaka.assets.AppPaths.resolve("assets", "avatars");
+                if (Files.isDirectory(appAvatarDir)) {
+                    for (String extension : new String[]{".png", ".jpg", ".jpeg"}) {
+                        Path imagePath = appAvatarDir.resolve(key + extension);
+                        if (!Files.isRegularFile(imagePath)) continue;
+                        try {
+                            BufferedImage image = ImageIO.read(imagePath.toFile());
+                            if (image != null) return Optional.of(image);
+                        } catch (IOException | RuntimeException ignored) {}
+                    }
+                }
                 Path cwd = Paths.get("").toAbsolutePath();
                 for (Path dir = cwd; dir != null; dir = dir.getParent()) {
                     Path imageDir = dir.resolve("assets/avatars");

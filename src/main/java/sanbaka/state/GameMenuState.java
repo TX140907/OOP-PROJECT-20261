@@ -9,12 +9,12 @@ import sanbaka.model.Scene;
 public abstract class GameMenuState extends GameState {
     public static final String SECRET_HINT_DIALOG_TEXT = "Bạn có bỏ lỡ thứ gì trên đường đến trường không ?:3";
     public Font titleFont = new Font("SansSerif", Font.BOLD, 42);
-    public static final boolean UNLOCK_ALL = true;      // true: mở khóa mọi cảnh và vào thẳng menu chọn cảnh để test
+    public static final boolean UNLOCK_ALL = false;     // true: mở khóa mọi cảnh và vào thẳng menu chọn cảnh để test
     public static final int SCENES = 11, HOWTO = 12, PAUSE = 13;
     public static final int SC_ROOM = 0, SC_JAM = 1, SC_AFTER = 2, SC_SECRET = 3;
     public static final int CARD_TO_DIALOG = 0, CARD_TO_ROOM = 1, CARD_TO_AIR = 2;
     public static final int FADE_ROOM = 2;
-    public static final java.io.File SAVE_FILE = new java.io.File(System.getProperty("user.home"), ".sanbaka_svbk_progress.properties");
+    public static final java.io.File SAVE_FILE = sanbaka.assets.AppPaths.saveFile();
 
     public final java.util.List<Scene> scenes = new ArrayList<>();
     public final java.util.List<MenuButton> btns = new ArrayList<>();

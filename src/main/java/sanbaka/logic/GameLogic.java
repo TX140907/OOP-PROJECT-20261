@@ -1750,16 +1750,6 @@ public class GameLogic extends GameStory {
                     return;
                 }
             }
-            if (key == KeyEvent.VK_M && !marioStoryMode) {
-                marioIntroMode = false;
-                marioIntroDialogueMode = false;
-                if (marioGame != null) marioGame.skipToVictory();
-                marioStoryMode = true;
-                marioRewardDrawerOpenAt = 0;
-                fadeInStart = System.currentTimeMillis();
-                repaint();
-                return;
-            }
             if (!marioStoryMode && !marioIntroMode && marioGame != null) marioGame.keyPressed(key);
             return;
         }

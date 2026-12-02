@@ -40,8 +40,11 @@ public final class VideoBackgroundPlayer {
 
         static NativeFrameConverter create(Linker linker, Arena arena, int sourceWidth, int sourceHeight,
                                            int stride, int targetWidth, int targetHeight) {
-            File libraryFile = new File("build/native/SanbakaVideoConverter.dll");
-            if (!libraryFile.isFile()) return null;
+            File libraryFile = AppPaths.findFirstExistingFile(
+                    "native/SanbakaVideoConverter.dll",
+                    "build/native/SanbakaVideoConverter.dll",
+                    "SanbakaVideoConverter.dll");
+            if (libraryFile == null) return null;
             try {
                 SymbolLookup library = SymbolLookup.libraryLookup(Path.of(libraryFile.getAbsolutePath()), arena);
                 MethodHandle create = linker.downcallHandle(library.find("create_video_converter").orElseThrow(),

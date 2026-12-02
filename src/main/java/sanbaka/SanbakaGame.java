@@ -32,7 +32,7 @@ public class SanbakaGame extends GameScreenRenderer {
         sanbaka.assets.ArtAssets.preloadAll(value -> progress.accept(32 + value * 14 / 100));
         progress.accept(46);
 
-        // loadProgress(); // Bỏ dấu // khi game hoàn thiện để nạp tiến trình đã lưu.
+        loadProgress(); // Nạp tiến trình đã lưu (mặc định chưa có tiến trình nếu chưa có file save).
         addMouseListener(new java.awt.event.MouseAdapter() {
             @Override public void mousePressed(java.awt.event.MouseEvent e) {
                 Point p = toGameCoordinates(e.getX(), e.getY());
@@ -133,8 +133,9 @@ public class SanbakaGame extends GameScreenRenderer {
             } catch (Exception ignored) {}
         }
 
-        java.io.File imageFile = new java.io.File(new java.io.File("assets/expression", folder), fileName);
-        if (!imageFile.isFile()) return null;
+        java.io.File imageFile = sanbaka.assets.AppPaths.findFirstExistingFile(
+                "assets/expression/" + folder + "/" + fileName);
+        if (imageFile == null) return null;
         try {
             return resizeExpressionImage(javax.imageio.ImageIO.read(imageFile), folder);
         } catch (java.io.IOException ignored) {
@@ -171,8 +172,8 @@ public class SanbakaGame extends GameScreenRenderer {
             } catch (Exception ignored) {}
         }
 
-        java.io.File imageFile = new java.io.File("assets/background", fileName);
-        if (!imageFile.isFile()) return null;
+        java.io.File imageFile = sanbaka.assets.AppPaths.findFirstExistingFile("assets/background/" + fileName);
+        if (imageFile == null) return null;
         try {
             return scaleAfterExamBackground(javax.imageio.ImageIO.read(imageFile));
         } catch (java.io.IOException ignored) {
@@ -187,8 +188,8 @@ public class SanbakaGame extends GameScreenRenderer {
                 if (in != null) return javax.imageio.ImageIO.read(in);
             } catch (Exception ignored) {}
         }
-        java.io.File imageFile = new java.io.File("assets/background", fileName);
-        if (!imageFile.isFile()) return null;
+        java.io.File imageFile = sanbaka.assets.AppPaths.findFirstExistingFile("assets/background/" + fileName);
+        if (imageFile == null) return null;
         try {
             return javax.imageio.ImageIO.read(imageFile);
         } catch (java.io.IOException ignored) {
@@ -216,18 +217,14 @@ public class SanbakaGame extends GameScreenRenderer {
 
     private java.awt.Font loadTitleFont() {
         // 1. Nạp trực tiếp từ thư mục assets ngoài cùng của dự án
-        String[] fontPaths = {
-            "assets/fonts/1FTV-VIP-Starborn.ttf",
-            "OOP-PROJECT-20261/assets/fonts/1FTV-VIP-Starborn.ttf"
-        };
-        for (String path : fontPaths) {
-            java.io.File fontFile = new java.io.File(path);
-            if (fontFile.isFile()) {
-                try {
-                    return java.awt.Font.createFont(java.awt.Font.TRUETYPE_FONT, fontFile)
-                            .deriveFont(java.awt.Font.BOLD, 42f);
-                } catch (java.awt.FontFormatException | java.io.IOException ignored) {}
-            }
+        java.io.File fontFile = sanbaka.assets.AppPaths.findFirstExistingFile(
+                "assets/fonts/1FTV-VIP-Starborn.ttf",
+                "OOP-PROJECT-20261/assets/fonts/1FTV-VIP-Starborn.ttf");
+        if (fontFile != null) {
+            try {
+                return java.awt.Font.createFont(java.awt.Font.TRUETYPE_FONT, fontFile)
+                        .deriveFont(java.awt.Font.BOLD, 42f);
+            } catch (java.awt.FontFormatException | java.io.IOException ignored) {}
         }
         // 2. Fallback qua classpath (khi thư mục assets được đưa vào -cp)
         for (String res : new String[]{"/fonts/1FTV-VIP-Starborn.ttf", "/assets/fonts/1FTV-VIP-Starborn.ttf"}) {
@@ -243,52 +240,44 @@ public class SanbakaGame extends GameScreenRenderer {
 
     private java.awt.image.BufferedImage loadDialogBackground(BufferedImage preloadedBackground) {
         // 0. Ưu tiên phát video lặp lại (loop) opening_video.mp4 thay cho ảnh nền sanbaka2
-        String[] videoPaths = {
-            "assets/background/opening_video.mp4",
-            "OOP-PROJECT-20261/assets/background/opening_video.mp4"
-        };
-        for (String vPath : videoPaths) {
-            java.io.File videoFile = new java.io.File(vPath);
-            if (videoFile.isFile()) {
-                double scaleX = 1.0, scaleY = 1.0;
-                try {
-                    java.awt.GraphicsConfiguration gc = java.awt.GraphicsEnvironment
-                            .getLocalGraphicsEnvironment()
-                            .getDefaultScreenDevice()
-                            .getDefaultConfiguration();
-                    java.awt.geom.AffineTransform tx = gc.getDefaultTransform();
-                    scaleX = Math.max(1.0, Math.min(2.0, tx.getScaleX()));
-                    scaleY = Math.max(1.0, Math.min(2.0, tx.getScaleY()));
-                } catch (Throwable ignored) {}
-                final int videoW = (int) Math.round(W * scaleX);
-                final int videoH = (int) Math.round(H * scaleY);
+        java.io.File videoFile = sanbaka.assets.AppPaths.findFirstExistingFile(
+                "assets/background/opening_video.mp4",
+                "OOP-PROJECT-20261/assets/background/opening_video.mp4");
+        if (videoFile != null) {
+            double scaleX = 1.0, scaleY = 1.0;
+            try {
+                java.awt.GraphicsConfiguration gc = java.awt.GraphicsEnvironment
+                        .getLocalGraphicsEnvironment()
+                        .getDefaultScreenDevice()
+                        .getDefaultConfiguration();
+                java.awt.geom.AffineTransform tx = gc.getDefaultTransform();
+                scaleX = Math.max(1.0, Math.min(2.0, tx.getScaleX()));
+                scaleY = Math.max(1.0, Math.min(2.0, tx.getScaleY()));
+            } catch (Throwable ignored) {}
+            final int videoW = (int) Math.round(W * scaleX);
+            final int videoH = (int) Math.round(H * scaleY);
 
-                Thread videoStartupThread = new Thread(() ->
-                        sanbaka.assets.VideoBackgroundPlayer.startLoopingVideo(
-                                videoFile,
-                                videoW,
-                                videoH,
-                                () -> screen != ROAD && screen != AIR && screen != EXAM && screen != ENDING_BE && screen != ENDING_HE && screen != ENDING_SE && screen != MARIO,
-                                frame -> {
-                                    dialogBackground = frame;
-                                    dialogBackgroundVersion++;
-                                    videoFrameDirty = true;
-                                }
-                        ), "OpeningVideoStartupThread");
-                videoStartupThread.setDaemon(true);
-                videoStartupThread.start();
-                break;
-            }
+            Thread videoStartupThread = new Thread(() ->
+                    sanbaka.assets.VideoBackgroundPlayer.startLoopingVideo(
+                            videoFile,
+                            videoW,
+                            videoH,
+                            () -> screen != ROAD && screen != AIR && screen != EXAM && screen != ENDING_BE && screen != ENDING_HE && screen != ENDING_SE && screen != MARIO,
+                            frame -> {
+                                dialogBackground = frame;
+                                dialogBackgroundVersion++;
+                                videoFrameDirty = true;
+                            }
+                    ), "OpeningVideoStartupThread");
+            videoStartupThread.setDaemon(true);
+            videoStartupThread.start();
         }
         if (preloadedBackground != null) return scaleAfterExamBackground(preloadedBackground);
         // 1. Nạp trực tiếp từ thư mục assets ngoài cùng của dự án (fallback nếu không có video)
-        String[] paths = {
-            "assets/background/sanbaka2.jpg",
-            "OOP-PROJECT-20261/assets/background/sanbaka2.jpg"
-        };
-        for (String path : paths) {
-            java.io.File imageFile = new java.io.File(path);
-            if (!imageFile.isFile()) continue;
+        java.io.File imageFile = sanbaka.assets.AppPaths.findFirstExistingFile(
+                "assets/background/sanbaka2.jpg",
+                "OOP-PROJECT-20261/assets/background/sanbaka2.jpg");
+        if (imageFile != null) {
             try {
                 return scaleAfterExamBackground(javax.imageio.ImageIO.read(imageFile));
             } catch (java.io.IOException e) {
@@ -323,8 +312,8 @@ public class SanbakaGame extends GameScreenRenderer {
     }
 
     private static BufferedImage loadGameIcon() {
-        File iconFile = new File("assets/avatars/Sanbaka.jpg");
-        if (iconFile.isFile()) {
+        File iconFile = sanbaka.assets.AppPaths.findFirstExistingFile("assets/avatars/Sanbaka.jpg");
+        if (iconFile != null) {
             try { return javax.imageio.ImageIO.read(iconFile); }
             catch (Exception ignored) {}
         }
