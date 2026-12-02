@@ -4,6 +4,18 @@
 
 ---
 
+## Tải & Chơi ngay (Windows)
+
+Bạn có thể tải bản đóng gói sẵn để chơi ngay mà **không cần cài đặt Java hay IDE**:
+
+1. Mở trang **[Releases mới nhất](https://github.com/TX140907/OOP-PROJECT-20261/releases/latest)** *(hoặc xem tất cả tại [Releases](https://github.com/TX140907/OOP-PROJECT-20261/releases))*.
+2. Tải về tệp **`Sanbaka-Windows.zip`** trong mục **Assets**.
+3. Giải nén toàn bộ thư mục **`Sanbaka`** ra máy và nhấp đúp **`Sanbaka.exe`** để chơi.
+
+> *Lưu ý:* File lưu tiến trình (`.sanbaka_svbk_progress.properties`) sẽ tự động được tạo ngay trong thư mục `Sanbaka` khi bạn chơi qua từng màn. Nếu muốn chạy trực tiếp từ mã nguồn, xem [Mục 5](#5-hướng-dẫn-khởi-chạy--điều-khiển-trò-chơi).
+
+---
+
 ## 1. Giới thiệu tổng quan
 
 **Tuần thi của SVBK** là tựa game 2D kể về hành trình đầy thử thách của một sinh viên Đại học Bách Khoa trong tuần thi học kỳ cam go. Người chơi phải điều khiển phương tiện vượt qua 5 ngày thi với các điều kiện thời tiết khắc nghiệt và chướng ngại vật bất ngờ để đến được giảng đường C1 đúng giờ:
