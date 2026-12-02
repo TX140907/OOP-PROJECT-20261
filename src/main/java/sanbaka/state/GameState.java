@@ -113,6 +113,8 @@ public abstract class GameState extends JPanel implements ActionListener, KeyLis
     public java.awt.image.BufferedImage afterExamSnowBackground;
     public java.awt.image.BufferedImage afterExamSunBackground;
     public java.awt.image.BufferedImage secretEndingBackground;
+    public java.awt.image.BufferedImage happyEndingBackground;
+    public java.awt.image.BufferedImage secretEndingCardBackground;
     public java.awt.image.BufferedImage afterDateBackground;
     public java.awt.image.BufferedImage weddingBackground;
     public java.awt.image.BufferedImage trafficJamBackground;
@@ -235,6 +237,8 @@ public abstract class GameState extends JPanel implements ActionListener, KeyLis
     public int prevScreen = -1;
     // ---- pháo giấy (HE) ----
     public final java.util.List<Confetti> confetti = new ArrayList<>();
+    public long happyEndingStartAt = 0L;
+    public long secretEndingStartAt = 0L;
     public final java.util.List<double[]> pops = new ArrayList<>();
     public long lastBurst = 0, lastConfettiAt = 0;
     public java.util.List<Thing> things = new ArrayList<>();

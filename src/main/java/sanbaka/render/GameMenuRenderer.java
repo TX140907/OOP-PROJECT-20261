@@ -33,8 +33,13 @@ public class GameMenuRenderer extends GameRoadRenderer {
                 g.fill(new Arc2D.Double(cx - 10, cy + 1, 20, 18, 0, 180, Arc2D.PIE));
                 break;
             case "howto":
-                g.setFont(new Font("Dialog", Font.BOLD, 22));
-                g.drawString("?", (float) (cx - g.getFontMetrics().stringWidth("?") / 2.0), (float) (cy + 8));
+                g.draw(new Ellipse2D.Double(cx - 8, cy - 8, 16, 16));
+                g.draw(new Ellipse2D.Double(cx - 3, cy - 3, 6, 6));
+                for (int i = 0; i < 8; i++) {
+                    double a = Math.PI * i / 4;
+                    g.draw(new Line2D.Double(cx + Math.cos(a) * 9, cy + Math.sin(a) * 9,
+                            cx + Math.cos(a) * 12, cy + Math.sin(a) * 12));
+                }
                 break;
             default:
                 poly(g, cx - 12, cy - 1, cx, cy - 12, cx + 12, cy - 1);
@@ -67,7 +72,7 @@ public class GameMenuRenderer extends GameRoadRenderer {
     void drawBackButton(Graphics2D g) {
         double x = 20, y = 16, s = 46;
         addBtn("back", x, y, s, s, -1);
-        boolean hv = isHover(x, y, s, s);
+        boolean hv = !clearProgressDialog && isHover(x, y, s, s);
         g.setColor(new Color(27, 36, 53, 60));
         g.fill(new Ellipse2D.Double(x + 2, y + 4, s, s));
         g.setColor(hv ? PINK : new Color(255, 255, 255, 245));
@@ -204,9 +209,9 @@ public class GameMenuRenderer extends GameRoadRenderer {
         }
         menuSel = Math.max(0, Math.min(3, menuSel));
         String[] ids = {"play", "scenes", "chars", "howto"};
-        String[] labels = {"Vào chơi", "Menu", "Giới thiệu nhân vật", "Hướng dẫn chơi game"};
+        String[] labels = {"Vào chơi", "Menu", "Giới thiệu nhân vật", "Cài đặt"};
         String[] subs = {playSubtitle(), "Chọn cảnh đã mở khóa để chơi lại",
-                "Sanbaka, Thắng, Komori và chủ trọ", "Phím điều khiển và mẹo chơi"};
+                "Sanbaka, Thắng, Komori và chủ trọ", "Cài đặt game và hướng dẫn"};
         for (int i = 0; i < 4; i++) menuButton(g, ids[i], labels[i], subs[i], i, 60, 226 + i * 84, 410, 68);
         g.setFont(new Font("Dialog", Font.PLAIN, 13));
         g.setColor(hasBg ? new Color(255, 255, 255, 210) : new Color(110, 116, 130));
@@ -233,8 +238,8 @@ public class GameMenuRenderer extends GameRoadRenderer {
         g.drawString(s, W / 2 - g.getFontMetrics().stringWidth(s) / 2, 182);
         menuSel = Math.max(0, Math.min(3, menuSel));
         String[] ids = {"resume", "scenes", "howto", "main"};
-        String[] labels = {"Tiếp tục", "Menu", "Hướng dẫn chơi game", "Về màn hình chính"};
-        String[] subs = {"Quay lại chặng đang chơi", "Chọn cảnh đã mở khóa", "Phím điều khiển và mẹo chơi", "Thoát chặng này"};
+        String[] labels = {"Tiếp tục", "Menu", "Cài đặt", "Về màn hình chính"};
+        String[] subs = {"Quay lại chặng đang chơi", "Chọn cảnh đã mở khóa", "Cài đặt game và hướng dẫn", "Thoát chặng này"};
         for (int i = 0; i < 4; i++) menuButton(g, ids[i], labels[i], subs[i], i, 280, 204 + i * 80, 400, 66);
     }
 
@@ -277,7 +282,7 @@ public class GameMenuRenderer extends GameRoadRenderer {
         Scene s = scenes.get(si);
         boolean open = sceneUnlocked(si);
         if (open) addBtn("scene:" + si, x, y, w, h, -1);
-        boolean hv = open && isHover(x, y, w, h);
+        boolean hv = open && !secretHintDialog && isHover(x, y, w, h);
         g.setColor(new Color(27, 36, 53, 45));
         g.fill(new RoundRectangle2D.Double(x + 3, y + 5, w, h, 22, 22));
         g.setColor(!open ? new Color(226, 228, 236) : hv ? PINK : new Color(255, 255, 255, 245));
@@ -292,6 +297,25 @@ public class GameMenuRenderer extends GameRoadRenderer {
         g.setFont(new Font("Dialog", Font.PLAIN, 13));
         g.setColor(!open ? new Color(150, 156, 172) : hv ? new Color(255, 255, 255, 230) : new Color(110, 116, 130));
         g.drawString(open ? "Nhấn để chơi" : "Chưa mở khóa", (float) (x + h + 2), (float) (y + h * 0.46 + 21));
+        if (s.type == SC_SECRET) {
+            // Thu nhỏ quanh góc dưới bên trái đã có: giữ nguyên x trái và y đáy.
+            double ix = x + w + 6, iy = y, diameter = 14;
+            addBtn("secret_info", ix, iy, diameter, diameter, -1);
+            boolean infoHover = isHover(ix, iy, diameter, diameter);
+            g.setColor(infoHover ? PINK : new Color(255, 255, 255, 245));
+            g.fill(new Ellipse2D.Double(ix, iy, diameter, diameter));
+            g.setColor(infoHover ? Color.WHITE : PINK);
+            g.setStroke(new BasicStroke(1.3f));
+            g.draw(new Ellipse2D.Double(ix, iy, diameter, diameter));
+            g.setFont(new Font("Dialog", Font.BOLD, 10));
+            FontMetrics infoMetrics = g.getFontMetrics();
+            String infoLabel = "i";
+            float infoX = (float) (ix + (diameter - infoMetrics.stringWidth(infoLabel)) / 2.0);
+            float infoY = (float) (iy + diameter / 2.0
+                    + (infoMetrics.getAscent() - infoMetrics.getDescent()) / 2.0);
+            g.drawString(infoLabel, infoX, infoY);
+            g.setStroke(new BasicStroke(1f));
+        }
     }
     void drawScenes(Graphics2D g) {
         drawSoftBackground(g);
@@ -333,27 +357,47 @@ public class GameMenuRenderer extends GameRoadRenderer {
         g.setFont(new Font("Dialog", Font.BOLD, 17));
         g.drawString(label, (float) (x + w / 2 - g.getFontMetrics().stringWidth(label) / 2.0), (float) (y + h / 2 + 6));
     }
+
+    private void button(Graphics2D g, String label, int x, int y, int w, int h) {
+        g.setColor(new Color(27, 36, 53, 55));
+        g.fill(new RoundRectangle2D.Double(x + 2, y + 3, w, h, 12, 12));
+        g.setColor(PINK);
+        g.fill(new RoundRectangle2D.Double(x, y, w, h, 12, 12));
+        g.setColor(Color.WHITE);
+        g.setFont(new Font("Dialog", Font.BOLD, 15));
+        g.drawString(label, x + (w - g.getFontMetrics().stringWidth(label)) / 2, y + h / 2 + 5);
+    }
+
     void drawHowto(Graphics2D g) {
         drawSoftBackground(g);
         drawBackButton(g);
         g.setColor(Color.WHITE);
         g.setFont(titleFont.deriveFont(Font.BOLD, 28f));
-        g.drawString("HƯỚNG DẪN CHƠI GAME", 84, 50);
+        g.drawString("CÀI ĐẶT", 84, 50);
         g.setColor(PINK);
         g.fillRoundRect(84, 62, 150, 4, 4, 4);
-        panel(g, 50, 84, 860, 296, new Color(255, 255, 255, 245));
+        panel(g, 50, 84, 860, 224, new Color(255, 255, 255, 245));
+        g.setColor(INK);
+        g.setFont(new Font("Dialog", Font.BOLD, 17));
+        g.drawString("ÂM LƯỢNG NHẠC", 170, 145);
+        drawVolumeSlider(g, 360, 130, sanbaka.assets.SoundManager.getMusicVolume());
+        g.setColor(INK);
+        g.drawString("ÂM THANH KHÁC", 170, 197);
+        drawVolumeSlider(g, 360, 182, sanbaka.assets.SoundManager.getEffectsVolume());
+        button(g, "Xóa tiến độ chơi game", 330, 230, 300, 40);
+
+        panel(g, 50, 310, 860, 268, new Color(255, 255, 255, 245));
         g.setColor(PINK);
         g.setFont(new Font("Dialog", Font.BOLD, 17));
-        g.drawString("ĐIỀU KHIỂN", 80, 118);
+        g.drawString("HƯỚNG DẪN", 80, 344);
         String[][] rows = {
             {"← →", "A D", "Đổi làn: sang trái / sang phải"},
             {"↑ ↓", "W S", "Đi lên / lùi xuống trên đường (lúc lái trực thăng: bay lên / xuống)"},
             {"Enter", "Space", "Tiếp tục hội thoại, chuyển cảnh"},
-            {"Esc", "", "Tạm dừng khi đang chơi trên đường (hoặc bấm nút II)"},
-            {"Chuột", "", "Bấm vào các nút trên màn hình"}
+            {"Esc", "", "Tạm dừng khi đang chơi trên đường (hoặc bấm nút II)"}
         };
         for (int i = 0; i < rows.length; i++) {
-            double ry = 134 + i * 48;
+            double ry = 360 + i * 48;
             double cx = 80;
             String[] parts = rows[i][0].split(" ");
             for (String p : parts) {
@@ -376,31 +420,47 @@ public class GameMenuRenderer extends GameRoadRenderer {
             g.setFont(new Font("Dialog", Font.PLAIN, 15));
             g.drawString(rows[i][2], 400, (float) (ry + 24));
         }
-        panel(g, 50, 398, 860, 180, new Color(255, 255, 255, 245));
-        g.setColor(MINT);
-        g.setFont(new Font("Dialog", Font.BOLD, 17));
-        g.drawString("MẸO CHƠI", 80, 432);
-        String[] tips = {
-            "• Né xe cộ trên đường — có xe chạy lấn làn, đè lên vạch kẻ. Mỗi lần va chạm mất 22 HP; HP về 0 thì chơi lại ngày đó.",
-            "• Ngày 2 đường ngập: bạn chèo thuyền, né ô tô và những người chèo thuyền khác.",
-            "• Ngày 4 nắng nóng: năng lượng tự giảm theo thời gian, hãy nhặt tia sét để hồi lại; hết năng lượng cũng thua.",
-            "• Ngày 5: giữa đường có trực thăng đến đón, bạn điều khiển trực thăng và né đàn chim trên trời.",
-            "• Tiến trình được tự động lưu; cảnh đã mở khóa có thể chơi lại trong mục Menu."
-        };
-        g.setColor(INK);
-        g.setFont(new Font("Dialog", Font.PLAIN, 14));
-        int ty = 458;
-        for (String tip : tips) {
-            for (String row : wrap(g.getFontMetrics(), tip, 790)) {
-                g.drawString(row, 80, ty);
-                ty += 20;
-            }
-            ty += 4;
-        }
         g.setColor(MINT);
         g.setFont(new Font("Dialog", Font.BOLD, 16));
-        String hint = "ENTER / SPACE  ·  BẮT ĐẦU";
+        String hint = "ENTER / SPACE  ·  QUAY LẠI";
         g.drawString(hint, W / 2 - g.getFontMetrics().stringWidth(hint) / 2, 626);
+        if (clearProgressDialog) drawClearProgressDialog(g);
+    }
+
+    private void drawVolumeSlider(Graphics2D g, int x, int y, float value) {
+        g.setColor(new Color(220, 224, 232));
+        g.fillRoundRect(x, y, 420, 10, 10, 10);
+        g.setColor(PINK);
+        g.fillRoundRect(x, y, Math.round(420 * value), 10, 10, 10);
+        g.setColor(Color.WHITE);
+        g.fill(new Ellipse2D.Double(x + 420 * value - 9, y - 5, 20, 20));
+        g.setColor(PINK);
+        g.setStroke(new BasicStroke(2f));
+        g.draw(new Ellipse2D.Double(x + 420 * value - 9, y - 5, 20, 20));
+        g.setStroke(new BasicStroke(1f));
+    }
+
+    private void drawClearProgressDialog(Graphics2D g) {
+        g.setColor(new Color(20, 24, 38, 150));
+        g.fillRect(0, 0, W, H);
+        panel(g, 230, 238, 500, 190, Color.WHITE);
+        g.setColor(INK);
+        g.setFont(new Font("Dialog", Font.BOLD, 18));
+        String prompt = "Bạn có chắc chắn muốn xóa tiến độ chơi game?";
+        g.drawString(prompt, W / 2 - g.getFontMetrics().stringWidth(prompt) / 2, 300);
+        modalButton(g, "Xóa", 340, 350, 130, 48);
+        modalButton(g, "Hủy", 490, 350, 130, 48);
+    }
+
+    private void modalButton(Graphics2D g, String label, int x, int y, int w, int h) {
+        boolean hovered = isHover(x, y, w, h);
+        g.setColor(new Color(27, 36, 53, 55));
+        g.fill(new RoundRectangle2D.Double(x + 2, y + 3, w, h, 12, 12));
+        g.setColor(hovered ? PINK : Color.WHITE);
+        g.fill(new RoundRectangle2D.Double(x, y, w, h, 12, 12));
+        g.setColor(hovered ? Color.WHITE : PINK);
+        g.setFont(new Font("Dialog", Font.BOLD, 15));
+        g.drawString(label, x + (w - g.getFontMetrics().stringWidth(label)) / 2, y + h / 2 + 5);
     }
 
 }

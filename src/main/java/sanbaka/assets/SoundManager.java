@@ -35,6 +35,8 @@ public final class SoundManager {
     });
 
     private static volatile float volume = 0.8f;
+    private static volatile float musicVolume = 1.0f;
+    private static volatile float effectsVolume = 1.0f;
     private static volatile float ambienceVolumeFactor = 0.45f; // Căn âm lượng tiếng mưa nền hài hòa (~45% âm lượng nhạc)
     private static volatile float windVolumeFactor = 0.30f; // Tiếng gió mùa Đông Bắc nhẹ nhàng (~30% âm lượng nhạc)
     private static volatile boolean muted = false;
@@ -350,7 +352,7 @@ public final class SoundManager {
             }
             for (LoopChannel ch : ALL_LOOPS) {
                 if (ch.paused && ch.clip != null && ch.desired && !muted) {
-                    applyClipVolume(ch.clip, volume * ch.volumeFactor);
+                    applyClipVolume(ch.clip, volume * effectsVolume * ch.volumeFactor);
                     ch.clip.loop(Clip.LOOP_CONTINUOUSLY);
                     ch.paused = false;
                 }
@@ -369,6 +371,20 @@ public final class SoundManager {
     public static float getVolume() {
         return volume;
     }
+
+    public static void setMusicVolume(float value) {
+        musicVolume = Math.max(0f, Math.min(1f, value));
+        applyVolume();
+    }
+
+    public static float getMusicVolume() { return musicVolume; }
+
+    public static void setEffectsVolume(float value) {
+        effectsVolume = Math.max(0f, Math.min(1f, value));
+        applyVolume();
+    }
+
+    public static float getEffectsVolume() { return effectsVolume; }
 
     public static void changeVolume(float delta) {
         setVolume(volume + delta);
@@ -428,7 +444,7 @@ public final class SoundManager {
                     if (muted && ch.clip.isRunning()) {
                         ch.clip.stop();
                     } else if (!muted && ch.desired && !ch.paused && !ch.clip.isRunning()) {
-                        applyClipVolume(ch.clip, volume * ch.volumeFactor);
+                        applyClipVolume(ch.clip, volume * effectsVolume * ch.volumeFactor);
                         ch.clip.loop(Clip.LOOP_CONTINUOUSLY);
                     }
                 }
@@ -484,15 +500,15 @@ public final class SoundManager {
     }
 
     private static void applyVolume() {
-        applyClipVolume(currentClip, volume);
-        applyClipVolume(currentAmbienceClip, volume * ambienceVolumeFactor);
-        applyClipVolume(windClip, volume * windVolumeFactor);
-        applyClipVolume(streetClip, volume * streetVolumeFactor);
-        applyClipVolume(helicopterClip, volume * helicopterVolumeFactor);
-        applyClipVolume(bossChargeClip, volume * bossChargeVolumeFactor);
+        applyClipVolume(currentClip, volume * musicVolume);
+        applyClipVolume(currentAmbienceClip, volume * effectsVolume * ambienceVolumeFactor);
+        applyClipVolume(windClip, volume * effectsVolume * windVolumeFactor);
+        applyClipVolume(streetClip, volume * effectsVolume * streetVolumeFactor);
+        applyClipVolume(helicopterClip, volume * effectsVolume * helicopterVolumeFactor);
+        applyClipVolume(bossChargeClip, volume * effectsVolume * bossChargeVolumeFactor);
         for (LoopChannel ch : ALL_LOOPS) {
             if (ch.clip != null && ch.clip.isOpen()) {
-                applyClipVolume(ch.clip, volume * ch.volumeFactor);
+                applyClipVolume(ch.clip, volume * effectsVolume * ch.volumeFactor);
             }
         }
     }
@@ -522,7 +538,7 @@ public final class SoundManager {
                         }
                     }
                     if (streetClip != null && streetClip.isOpen()) {
-                        applyClipVolume(streetClip, volume * streetVolumeFactor);
+                        applyClipVolume(streetClip, volume * effectsVolume * streetVolumeFactor);
                         if (!streetClip.isRunning()) {
                             streetClip.setFramePosition(0);
                             streetClip.start();
@@ -575,7 +591,7 @@ public final class SoundManager {
                         }
                     }
                     if (helicopterClip != null && helicopterClip.isOpen()) {
-                        applyClipVolume(helicopterClip, volume * helicopterVolumeFactor);
+                        applyClipVolume(helicopterClip, volume * effectsVolume * helicopterVolumeFactor);
                         if (!helicopterClip.isRunning()) {
                             helicopterClip.setFramePosition(0);
                             helicopterClip.start();
@@ -623,7 +639,7 @@ public final class SoundManager {
                         }
                     }
                     if (windClip != null && windClip.isOpen()) {
-                        applyClipVolume(windClip, volume * windVolumeFactor);
+                        applyClipVolume(windClip, volume * effectsVolume * windVolumeFactor);
                         windClip.stop();
                         windClip.setFramePosition(0);
                         windClip.start();
@@ -651,7 +667,7 @@ public final class SoundManager {
                     }
                     if (bossChargeClip != null && bossChargeClip.isOpen()) {
                         isBossChargePaused = false;
-                        applyClipVolume(bossChargeClip, volume * bossChargeVolumeFactor);
+                        applyClipVolume(bossChargeClip, volume * effectsVolume * bossChargeVolumeFactor);
                         bossChargeClip.stop();
                         bossChargeClip.setFramePosition(0);
                         bossChargeClip.start();
@@ -1003,7 +1019,7 @@ public final class SoundManager {
                         }
                         ch.clip = newClip;
                         if (ch.desired && !muted && !ch.paused) {
-                            applyClipVolume(newClip, volume * ch.volumeFactor);
+                            applyClipVolume(newClip, volume * effectsVolume * ch.volumeFactor);
                             newClip.setFramePosition(0);
                             newClip.loop(Clip.LOOP_CONTINUOUSLY);
                         }
@@ -1048,7 +1064,7 @@ public final class SoundManager {
             try {
                 Clip clip = getOrLoadSfxClip(sfxName);
                 if (clip != null) {
-                    applyClipVolume(clip, volume * clampedFactor);
+                        applyClipVolume(clip, volume * effectsVolume * clampedFactor);
                     clip.stop();
                     clip.setFramePosition(0);
                     clip.start();
@@ -1097,7 +1113,7 @@ public final class SoundManager {
                 if (clip != null && clip.isOpen()) {
                     if (clip.isControlSupported(FloatControl.Type.MASTER_GAIN)) {
                         FloatControl gain = (FloatControl) clip.getControl(FloatControl.Type.MASTER_GAIN);
-                        float beepVol = Math.max(0.001f, volume * 0.7f);
+                        float beepVol = Math.max(0.001f, volume * effectsVolume * 0.7f);
                         float dB = (float) (Math.log10(beepVol) * 20.0);
                         dB = Math.max(gain.getMinimum(), Math.min(gain.getMaximum(), dB));
                         gain.setValue(dB);
@@ -1308,7 +1324,7 @@ public final class SoundManager {
                 currentAmbienceClip = newClip;
                 currentAmbienceName = trackName;
                 isAmbiencePaused = false;
-                applyClipVolume(newClip, volume * ambienceVolumeFactor);
+                applyClipVolume(newClip, volume * effectsVolume * ambienceVolumeFactor);
                 newClip.loop(Clip.LOOP_CONTINUOUSLY);
             }
         } catch (Exception e) {
@@ -1413,7 +1429,7 @@ public final class SoundManager {
 
         synchronized (LOCK) {
             if (ch.clip != null && ch.clip.isOpen()) {
-                applyClipVolume(ch.clip, volume * ch.volumeFactor);
+                applyClipVolume(ch.clip, volume * effectsVolume * ch.volumeFactor);
                 if (!ch.clip.isRunning()) {
                     ch.clip.setFramePosition(0);
                     ch.clip.loop(Clip.LOOP_CONTINUOUSLY);
@@ -1438,7 +1454,7 @@ public final class SoundManager {
                         }
                         ch.clip = newClip;
                         if (ch.desired && !muted && !ch.paused) {
-                            applyClipVolume(newClip, volume * ch.volumeFactor);
+                            applyClipVolume(newClip, volume * effectsVolume * ch.volumeFactor);
                             newClip.setFramePosition(0);
                             newClip.loop(Clip.LOOP_CONTINUOUSLY);
                         }

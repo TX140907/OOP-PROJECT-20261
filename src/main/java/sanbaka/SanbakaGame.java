@@ -37,6 +37,7 @@ public class SanbakaGame extends GameScreenRenderer {
             @Override public void mousePressed(java.awt.event.MouseEvent e) {
                 Point p = toGameCoordinates(e.getX(), e.getY());
                 if (e.getButton() == java.awt.event.MouseEvent.BUTTON1) {
+                    beginSettingsSliderDrag(p.x, p.y);
                     handleClick(p.x, p.y);
                 }
                 requestFocusInWindow();
@@ -44,6 +45,9 @@ public class SanbakaGame extends GameScreenRenderer {
             }
             @Override public void mouseExited(java.awt.event.MouseEvent e) {
                 onMouse(-1, -1);
+            }
+            @Override public void mouseReleased(java.awt.event.MouseEvent e) {
+                endSettingsSliderDrag();
             }
         });
         addMouseMotionListener(new java.awt.event.MouseMotionAdapter() {
@@ -76,6 +80,8 @@ public class SanbakaGame extends GameScreenRenderer {
         afterExamSunBackground = loadAfterExamBackground("Toa_C1_nang.png");
         progress.accept(76);
         secretEndingBackground = loadAfterExamBackground("sanbaka2.jpg");
+        happyEndingBackground = loadOriginalBackground("bg_HE.png");
+        secretEndingCardBackground = loadOriginalBackground("bg_SE.png");
         progress.accept(81);
         afterDateBackground = loadAfterExamBackground("Toa_C1_toi.png");
         progress.accept(85);
@@ -169,6 +175,22 @@ public class SanbakaGame extends GameScreenRenderer {
         if (!imageFile.isFile()) return null;
         try {
             return scaleAfterExamBackground(javax.imageio.ImageIO.read(imageFile));
+        } catch (java.io.IOException ignored) {
+            return null;
+        }
+    }
+
+    private java.awt.image.BufferedImage loadOriginalBackground(String fileName) {
+        String[] resources = {"/assets/background/" + fileName, "/background/" + fileName};
+        for (String resource : resources) {
+            try (java.io.InputStream in = SanbakaGame.class.getResourceAsStream(resource)) {
+                if (in != null) return javax.imageio.ImageIO.read(in);
+            } catch (Exception ignored) {}
+        }
+        java.io.File imageFile = new java.io.File("assets/background", fileName);
+        if (!imageFile.isFile()) return null;
+        try {
+            return javax.imageio.ImageIO.read(imageFile);
         } catch (java.io.IOException ignored) {
             return null;
         }

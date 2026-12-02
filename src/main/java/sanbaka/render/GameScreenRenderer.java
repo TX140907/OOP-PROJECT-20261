@@ -229,6 +229,14 @@ public class GameScreenRenderer extends GameMenuRenderer {
     }
 
     void drawEnding(Graphics2D g, boolean happy) {
+        if (happy && screen == ENDING_HE) {
+            drawHappyEnding(g);
+            return;
+        }
+        if (happy && screen == ENDING_SE) {
+            drawSecretEnding(g);
+            return;
+        }
         long now = System.currentTimeMillis();
         g.setColor(happy ? new Color(255, 228, 234) : new Color(221, 230, 239));
         g.fillRect(0, 0, W, H);
@@ -269,6 +277,109 @@ public class GameScreenRenderer extends GameMenuRenderer {
                 : "ENTER / SPACE · CHƠI LẠI NGÀY " + (day + 1);
         g.drawString(retryText, 145, 455);
         if (happy) drawConfetti(g, now);
+    }
+
+    private void drawHappyEnding(Graphics2D g) {
+        long now = System.currentTimeMillis();
+        if (happyEndingStartAt <= 0) happyEndingStartAt = now;
+        long elapsed = Math.max(0, now - happyEndingStartAt);
+        if (happyEndingBackground != null) g.drawImage(happyEndingBackground, 0, 0, W, H, null);
+        else {
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, W, H);
+        }
+
+        long whiteFadeMs = 1300;
+        if (elapsed < whiteFadeMs) {
+            int alpha = (int) Math.round(255 * (1.0 - elapsed / (double) whiteFadeMs));
+            g.setColor(new Color(255, 255, 255, Math.max(0, Math.min(255, alpha))));
+            g.fillRect(0, 0, W, H);
+        }
+
+        long cardDelayMs = 3000;
+        if (elapsed >= cardDelayMs) {
+            float fade = Math.min(1f, (elapsed - cardDelayMs) / 900f);
+            int alpha = Math.round(132 * fade);
+            int x = 570, y = 128, w = 375, h = 250;
+            g.setColor(new Color(0, 0, 0, alpha));
+            g.fill(new RoundRectangle2D.Double(x, y, w, h, 30, 30));
+
+            int textAlpha = Math.round(255 * fade);
+            g.setColor(new Color(255, 255, 255, textAlpha));
+            g.setFont(titleFont.deriveFont(Font.BOLD, 20f));
+            g.drawString("HAPPY ENDING", x + 18, y + 34);
+            g.setFont(titleFont.deriveFont(Font.BOLD, 34f));
+            g.drawString("LỜI HẸN Ở C1", x + 18, y + 84);
+            g.setFont(new Font("Dialog", Font.PLAIN, 17));
+            g.drawString("Một tuần thi vất vả đã khép lại.", x + 18, y + 128);
+            g.drawString("Chúc mừng bạn đã được đi hẹn hò", x + 18, y + 162);
+            g.drawString("cùng Sanbaka.", x + 18, y + 183);
+            g.setFont(new Font("Dialog", Font.BOLD, 14));
+            String prompt = "ENTER / SPACE  ·  TIẾP TỤC";
+            g.drawString(prompt, x + w - 18 - g.getFontMetrics().stringWidth(prompt), y + h - 15);
+        }
+        drawPopper(g, 36, H - 6, 0.5);
+        drawPopper(g, W - 36, H - 6, -0.5);
+        drawConfetti(g, now);
+    }
+
+    private void drawSecretEnding(Graphics2D g) {
+        long now = System.currentTimeMillis();
+        if (secretEndingStartAt <= 0) secretEndingStartAt = now;
+        long elapsed = Math.max(0, now - secretEndingStartAt);
+        if (secretEndingCardBackground != null) g.drawImage(secretEndingCardBackground, 0, 0, W, H, null);
+        else {
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, W, H);
+        }
+
+        long whiteFadeMs = 1300;
+        if (elapsed < whiteFadeMs) {
+            int alpha = (int) Math.round(255 * (1.0 - elapsed / (double) whiteFadeMs));
+            g.setColor(new Color(255, 255, 255, Math.max(0, Math.min(255, alpha))));
+            g.fillRect(0, 0, W, H);
+        }
+
+        long cardDelayMs = 3000;
+        if (elapsed >= cardDelayMs) {
+            float fade = Math.min(1f, (elapsed - cardDelayMs) / 900f);
+            int x = 20, y = 190, w = 430, h = 250;
+            g.setColor(new Color(0, 0, 0, Math.round(132 * fade)));
+            g.fill(new RoundRectangle2D.Double(x, y, w, h, 30, 30));
+
+            g.setColor(new Color(255, 255, 255, Math.round(255 * fade)));
+            g.setFont(titleFont.deriveFont(Font.BOLD, 20f));
+            g.drawString("SECRET ENDING", x + 18, y + 34);
+            g.setFont(titleFont.deriveFont(Font.BOLD, 34f));
+            g.drawString("LỜI HỨA TRỌN ĐỜI", x + 18, y + 84);
+            g.setFont(new Font("Dialog", Font.PLAIN, 14));
+            drawWrapped(g, "Một nhiệm vụ bí mật đã đưa hai người đến bên nhau.",
+                    x + 18, y + 128, w - 36, 19);
+            drawWrapped(g, "Và cuộc hành trình của họ sẽ còn tiếp tục.",
+                    x + 18, y + 174, w - 36, 19);
+            g.setFont(new Font("Dialog", Font.BOLD, 14));
+            String prompt = "ENTER / SPACE  ·  VỀ MENU";
+            g.drawString(prompt, x + w - 18 - g.getFontMetrics().stringWidth(prompt), y + h - 15);
+        }
+        drawPopper(g, 36, H - 6, 0.5);
+        drawPopper(g, W - 36, H - 6, -0.5);
+        drawConfetti(g, now);
+    }
+
+    private void drawSecretHintDialog(Graphics2D g) {
+        g.setColor(new Color(12, 16, 26, 135));
+        g.fillRect(0, 0, W, H);
+        BufferedImage expression = sanbakaExpressionImages.get("binh_thuong");
+        if (expression != null) {
+            int height = (int) Math.round(H * 1.25);
+            int width = (int) Math.round(expression.getWidth()
+                    * (height / (double) expression.getHeight()));
+            int x = W - width;
+            int y = -(int) Math.round(height * 0.08);
+            g.drawImage(expression, x, y, width, height, null);
+        }
+        drawDialogueBox(g, new Line("Sanbaka", SECRET_HINT_DIALOG_TEXT));
+        drawBackButton(g);
     }
 
     void drawMenuPageForeground(Graphics2D g, int page) {
@@ -348,7 +459,10 @@ public class GameScreenRenderer extends GameMenuRenderer {
             drawPauseButton(g);
         }
         else if (screen == INTRO) { drawIntro(g); drawBackButton(g); }
-        else if (screen == SCENES) drawScenes(g);
+        else if (screen == SCENES) {
+            drawScenes(g);
+            if (secretHintDialog) drawSecretHintDialog(g);
+        }
         else if (screen == HOWTO) drawHowto(g);
         else if (screen == PAUSE) drawPause(g);
         else if (screen == FADE) drawFade(g);

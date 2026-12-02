@@ -7,6 +7,7 @@ import sanbaka.model.Scene;
 
 /** Menu, điều hướng và tiến trình mở khóa cảnh. */
 public abstract class GameMenuState extends GameState {
+    public static final String SECRET_HINT_DIALOG_TEXT = "Bạn có bỏ lỡ thứ gì trên đường đến trường không ?:3";
     public Font titleFont = new Font("SansSerif", Font.BOLD, 42);
     public static final boolean UNLOCK_ALL = true;      // true: mở khóa mọi cảnh và vào thẳng menu chọn cảnh để test
     public static final int SCENES = 11, HOWTO = 12, PAUSE = 13;
@@ -25,6 +26,9 @@ public abstract class GameMenuState extends GameState {
     public int mouseX = -1, mouseY = -1, menuSel = 0, backTarget = TITLE;
     public boolean menuKeyboardActive = false;
     public boolean menuForegroundOnly = false;
+    public boolean clearProgressDialog = false;
+    public boolean secretHintDialog = false;
+    private int draggingVolumeSlider = -1;
     public int menuTransitionFrom = -1;
     public int menuTransitionTo = -1;
     public long menuTransitionStart = 0;
@@ -301,6 +305,15 @@ public abstract class GameMenuState extends GameState {
     }
 
     public void handleEscape() {
+        if (screen == SCENES && secretHintDialog) {
+            secretHintDialog = false;
+            returnFromMenuPage();
+            return;
+        }
+        if (screen == HOWTO && clearProgressDialog) {
+            clearProgressDialog = false;
+            return;
+        }
         if (screen == ROAD || screen == DIALOG || screen == ROOM || screen == MARIO) pauseGame();
         else if (screen == PAUSE) resumeFromPause();
         else if (screen == SCENES || screen == HOWTO || screen == INTRO) {
@@ -319,6 +332,12 @@ public abstract class GameMenuState extends GameState {
             case "scenes": openMenuPage(SCENES); break;
             case "chars": openMenuPage(INTRO); break;
             case "howto": openMenuPage(HOWTO); break;
+            case "secret_info":
+                secretHintDialog = true;
+                typedDialogIndex = dialogIndex;
+                typedDialogStartedAt = System.currentTimeMillis();
+                lastBeepCharCount = 0;
+                break;
             case "back": returnFromMenuPage(); break;
             case "pause": pauseGame(); break;
             case "resume": resumeFromPause(); break;
@@ -372,6 +391,38 @@ public abstract class GameMenuState extends GameState {
 
     public void handleClick(int x, int y) {
         if (menuTransitionTo >= 0) return;
+        if (screen == SCENES && secretHintDialog) {
+            if (x >= 20 && x <= 66 && y >= 16 && y <= 62) {
+                secretHintDialog = false;
+                returnFromMenuPage();
+            }
+            return;
+        }
+        if (screen == HOWTO && clearProgressDialog) {
+            if (x >= 340 && x <= 470 && y >= 350 && y <= 398) {
+                clearProgressDialog = false;
+                maxScene = -1;
+                won = false;
+                mysteryBoxSecured = false;
+                sceneUnlockVersion++;
+                try { java.nio.file.Files.deleteIfExists(SAVE_FILE.toPath()); } catch (Exception ignored) {}
+            } else if (x >= 490 && x <= 620 && y >= 350 && y <= 398) {
+                clearProgressDialog = false;
+            }
+            return;
+        }
+        if (screen == HOWTO && x >= 340 && x <= 800 && y >= 130 && y <= 160) {
+            setSettingsVolumeFromSlider(0, x);
+            return;
+        }
+        if (screen == HOWTO && x >= 340 && x <= 800 && y >= 182 && y <= 212) {
+            setSettingsVolumeFromSlider(1, x);
+            return;
+        }
+        if (screen == HOWTO && x >= 330 && x <= 630 && y >= 230 && y <= 270) {
+            clearProgressDialog = true;
+            return;
+        }
         for (int i = btns.size() - 1; i >= 0; i--) {
             MenuButton b = btns.get(i);
             if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
@@ -384,8 +435,22 @@ public abstract class GameMenuState extends GameState {
     public void onMouse(int x, int y) {
         mouseX = x;
         mouseY = y;
+        if (screen == SCENES && secretHintDialog) {
+            boolean over = x >= 20 && x <= 66 && y >= 16 && y <= 62;
+            setCursor(Cursor.getPredefinedCursor(over ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+            return;
+        }
+        if (screen == HOWTO && clearProgressDialog) {
+            boolean overConfirmButton = x >= 340 && x <= 470 && y >= 350 && y <= 398
+                    || x >= 490 && x <= 620 && y >= 350 && y <= 398;
+            setCursor(Cursor.getPredefinedCursor(overConfirmButton ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+            return;
+        }
+        if (draggingVolumeSlider >= 0 && screen == HOWTO) {
+            setSettingsVolumeFromSlider(draggingVolumeSlider, x);
+        }
         menuKeyboardActive = false;
-        boolean over = false;
+        boolean over = screen == HOWTO && x >= 330 && x <= 630 && y >= 230 && y <= 270;
         for (MenuButton b : btns) {
             if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
                 over = true;
@@ -393,6 +458,23 @@ public abstract class GameMenuState extends GameState {
             }
         }
         setCursor(Cursor.getPredefinedCursor(over ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+    }
+
+    public void beginSettingsSliderDrag(int x, int y) {
+        if (screen != HOWTO || clearProgressDialog) return;
+        if (y >= 130 && y <= 160 && x >= 340 && x <= 800) draggingVolumeSlider = 0;
+        else if (y >= 182 && y <= 212 && x >= 340 && x <= 800) draggingVolumeSlider = 1;
+        if (draggingVolumeSlider >= 0) setSettingsVolumeFromSlider(draggingVolumeSlider, x);
+    }
+
+    public void endSettingsSliderDrag() {
+        draggingVolumeSlider = -1;
+    }
+
+    private void setSettingsVolumeFromSlider(int slider, int x) {
+        float value = Math.max(0f, Math.min(1f, (x - 360) / 420f));
+        if (slider == 0) sanbaka.assets.SoundManager.setMusicVolume(value);
+        else sanbaka.assets.SoundManager.setEffectsVolume(value);
     }
 
     // ---------- vẽ nút bấm ----------

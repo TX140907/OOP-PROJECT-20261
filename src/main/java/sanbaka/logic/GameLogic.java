@@ -117,10 +117,12 @@ public class GameLogic extends GameStory {
         long now = System.currentTimeMillis();
         if (screen != prevScreen) {
             if (screen == ENDING_HE) {
+                happyEndingStartAt = now;
                 startConfetti(now);
                 won = true;
                 saveProgress();
             } else if (screen == ENDING_SE) {
+                secretEndingStartAt = now;
                 startConfetti(now);
             }
             prevScreen = screen;
@@ -128,7 +130,10 @@ public class GameLogic extends GameStory {
         sanbaka.assets.SoundManager.updateBgm(this);
 
         // Phát tiếng beep gõ chữ (Undertale style) khi đang hiện lời thoại
-        if ((screen == DIALOG || screen == ROOM) && isDialogTyping()) {
+        if (screen == SCENES && secretHintDialog) {
+            lastBeepCharCount = updateDialogueBeep(now, typedDialogStartedAt,
+                    SECRET_HINT_DIALOG_TEXT, lastBeepCharCount);
+        } else if ((screen == DIALOG || screen == ROOM) && isDialogTyping()) {
             if (dialogIndex >= 0 && dialogIndex < lines.size()) {
                 Line currentLine = lines.get(dialogIndex);
                 lastBeepCharCount = updateDialogueBeep(now, typedDialogStartedAt, currentLine.text, lastBeepCharCount);
@@ -210,7 +215,8 @@ public class GameLogic extends GameStory {
             needsRepaint = true;
         } else {
             long fadeIn = now - fadeInStart;
-            if (videoFrameDirty || menuTransitionTo >= 0 || isDialogTyping() || (fadeIn >= 0 && fadeIn < 700)) {
+            if (videoFrameDirty || menuTransitionTo >= 0 || isDialogTyping()
+                    || (screen == SCENES && secretHintDialog) || (fadeIn >= 0 && fadeIn < 700)) {
                 needsRepaint = true;
                 videoFrameDirty = false;
             }
@@ -1281,24 +1287,25 @@ public class GameLogic extends GameStory {
         pops.clear();
         lastBurst = now;
         lastConfettiAt = now;
-        burst(40, H - 20, 130, 650, 1150, -62, 16);
-        burst(W - 40, H - 20, 130, 650, 1150, -118, 16);
+        burst(40, H - 20, 87, 650, 1150, -62, 16);
+        burst(W - 40, H - 20, 87, 650, 1150, -118, 16);
     }
 
     public void updateConfetti(long now) {
         double dt = Math.min((now - lastConfettiAt) / 1000.0, 0.05);
         lastConfettiAt = now;
-        if (now - lastBurst > 750) {
+        if (now - lastBurst > 1125) {
             lastBurst = now;
             double px = W * (0.15 + rng.nextDouble() * 0.7), py = H * (0.1 + rng.nextDouble() * 0.35);
-            burst(px, py, 70, 160, 460, 0, 180);
+            burst(px, py, 47, 160, 460, 0, 180);
             pops.add(new double[]{px, py, now});
             if (rng.nextInt(3) == 0) {
-                burst(40, H - 20, 60, 650, 1100, -62, 14);
-                burst(W - 40, H - 20, 60, 650, 1100, -118, 14);
+                burst(40, H - 20, 40, 650, 1100, -62, 14);
+                burst(W - 40, H - 20, 40, 650, 1100, -118, 14);
             }
         }
-        for (int i = 0; i < 2; i++) burst(rng.nextDouble() * W, -10, 1, 40, 120, 90, 10);
+        burst(rng.nextDouble() * W, -10, 1, 40, 120, 90, 10);
+        if (rng.nextBoolean()) burst(rng.nextDouble() * W, -10, 1, 40, 120, 90, 10);
         pops.removeIf(p -> now - p[2] > 450);
         Iterator<Confetti> it = confetti.iterator();
         while (it.hasNext()) {
@@ -1683,6 +1690,21 @@ public class GameLogic extends GameStory {
     public void keyPressed(KeyEvent e) {
         if (menuTransitionTo >= 0) return;
         int key = e.getKeyCode();
+        if (screen == SCENES && secretHintDialog) {
+            if (key == KeyEvent.VK_ENTER || key == KeyEvent.VK_SPACE) {
+                long now = System.currentTimeMillis();
+                long revealDuration = (SECRET_HINT_DIALOG_TEXT.length() * 1000L
+                        + TYPEWRITER_CHARS_PER_SECOND - 1) / TYPEWRITER_CHARS_PER_SECOND;
+                if (now - typedDialogStartedAt < revealDuration) {
+                    typedDialogStartedAt = now - revealDuration;
+                    lastBeepCharCount = SECRET_HINT_DIALOG_TEXT.length();
+                } else {
+                    secretHintDialog = false;
+                }
+                repaint();
+            }
+            return;
+        }
         if (screen == MARIO) {
             if (key == KeyEvent.VK_ESCAPE) {
                 pauseGame();
@@ -1816,6 +1838,7 @@ public class GameLogic extends GameStory {
             }
         }
         else if (screen == ENDING_HE) {
+            if (happyEndingStartAt <= 0 || System.currentTimeMillis() - happyEndingStartAt < 3900) return;
             int secretIndex = sceneIndex(SC_SECRET, 4);
             if (secretIndex >= 0 && sceneUnlocked(secretIndex)) {
                 dialogIndex = scenes.get(secretIndex).index + 1;
@@ -1834,6 +1857,7 @@ public class GameLogic extends GameStory {
             }
         }
         else if (screen == ENDING_SE) {
+            if (secretEndingStartAt <= 0 || System.currentTimeMillis() - secretEndingStartAt < 3900) return;
             screen = TITLE;
             menuSel = 0;
             dialogIndex = 0;
