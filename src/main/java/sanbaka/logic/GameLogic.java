@@ -1838,6 +1838,13 @@ public class GameLogic extends GameStory {
         }
         else if (screen == ENDING_HE) {
             if (happyEndingStartAt <= 0 || System.currentTimeMillis() - happyEndingStartAt < 3900) return;
+            int dayFiveAfterScene = sceneIndex(SC_AFTER, 4);
+            if (day == 4 && dayFiveAfterScene >= 0 && maxScene >= dayFiveAfterScene
+                    && !dayFiveAfterCompleted) {
+                dayFiveAfterCompleted = true;
+                sceneUnlockVersion++;
+                saveProgress();
+            }
             int secretIndex = sceneIndex(SC_SECRET, 4);
             if (secretIndex >= 0 && sceneUnlocked(secretIndex)) {
                 dialogIndex = scenes.get(secretIndex).index + 1;

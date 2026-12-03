@@ -21,6 +21,7 @@ public abstract class GameMenuState extends GameState {
     public int maxScene = -1;           // cảnh xa nhất đã mở khóa
     public long sceneUnlockVersion;
     public boolean won = false;         // đã thắng game (HE) chưa
+    public boolean dayFiveAfterCompleted = false;
     public int cardNext = CARD_TO_DIALOG;
     public int fadeDialogIndex = 0;
     public int mouseX = -1, mouseY = -1, menuSel = 0, backTarget = TITLE;
@@ -91,7 +92,8 @@ public abstract class GameMenuState extends GameState {
     public boolean sceneUnlocked(int i) {
         if (i >= 0 && i < scenes.size() && scenes.get(i).type == SC_SECRET) {
             int dayFiveAfterScene = sceneIndex(SC_AFTER, 4);
-            return mysteryBoxSecured && dayFiveAfterScene >= 0 && maxScene >= dayFiveAfterScene;
+            return mysteryBoxSecured && dayFiveAfterScene >= 0
+                    && maxScene >= dayFiveAfterScene && dayFiveAfterCompleted;
         }
         return UNLOCK_ALL || i <= maxScene;
     }
@@ -140,6 +142,7 @@ public abstract class GameMenuState extends GameState {
         }
         won = Boolean.parseBoolean(p.getProperty("won", "false").trim());
         mysteryBoxSecured = Boolean.parseBoolean(p.getProperty("mysteryBoxSecured", "false").trim());
+        dayFiveAfterCompleted = Boolean.parseBoolean(p.getProperty("dayFiveAfterCompleted", "false").trim());
     }
 
     public void saveProgress() {
@@ -152,6 +155,7 @@ public abstract class GameMenuState extends GameState {
             }
             p.setProperty("won", String.valueOf(won));
             p.setProperty("mysteryBoxSecured", String.valueOf(mysteryBoxSecured));
+            p.setProperty("dayFiveAfterCompleted", String.valueOf(dayFiveAfterCompleted));
             p.store(out, "Tuan thi cua SVBK - tien trinh choi");
         } catch (Exception e) {
             // không ghi được thì bỏ qua
@@ -409,6 +413,7 @@ public abstract class GameMenuState extends GameState {
                 maxScene = -1;
                 won = false;
                 mysteryBoxSecured = false;
+                dayFiveAfterCompleted = false;
                 mysteryBoxCollected = false;
                 sceneUnlockVersion++;
                 try { java.nio.file.Files.deleteIfExists(SAVE_FILE.toPath()); } catch (Exception ignored) {}
