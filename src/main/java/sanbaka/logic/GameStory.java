@@ -48,7 +48,6 @@ public abstract class GameStory extends GameMenuState {
         Line current = lines.get(dialogIndex);
         if (current.who.startsWith("@SE ·")) {
             day = 4;
-            if (mysteryBoxCollected) unlockScene(SC_SECRET, 4);
             screen = ENDING_HE;
             return;
         }
@@ -85,7 +84,6 @@ public abstract class GameStory extends GameMenuState {
         }
         if (dialogIndex < lines.size() && lines.get(dialogIndex).who.startsWith("@SE ·")) {
             day = 4;
-            if (mysteryBoxCollected) unlockScene(SC_SECRET, 4);
             screen = ENDING_HE;
             return;
         }
@@ -149,6 +147,7 @@ public abstract class GameStory extends GameMenuState {
         marioIntroMode = true;
         marioIntroDialogueMode = false;
         marioIntroDialogueStartedAt = 0;
+        lastBeepCharCount = 0;
         marioRewardDrawerOpenAt = 0;
         screen = MARIO;
         requestFocusInWindow();
@@ -327,7 +326,7 @@ public abstract class GameStory extends GameMenuState {
         Line current = lines.get(idx);
         if (isDirectKomoriLine(current)) return classifyKomoriExpression(current.text);
         if (!current.who.equals("Thắng")) return null;
-        if (current.text.startsWith("Đi thôi mày. nhanh ko làm cổ đông cho trường giờ")) return "binh_thuong";
+        if (current.text.startsWith("Đi thôi mày, nhanh ko làm cổ đông cho trường giờ!")) return "binh_thuong";
         if (current.text.startsWith("Mày cười cái chó gì, nhanh tao còn đi thi!")) return "cuoi_nhe_rang";
         if (current.text.equals("…") && idx + 1 < lines.size()
                 && lines.get(idx + 1).text.startsWith("Mày cười cái chó gì, nhanh tao còn đi thi!")) {

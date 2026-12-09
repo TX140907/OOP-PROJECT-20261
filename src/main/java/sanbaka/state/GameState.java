@@ -106,12 +106,15 @@ public abstract class GameState extends JPanel implements ActionListener, KeyLis
     public long marioIntroDialogueStartedAt = 0;
     public long marioRewardDrawerOpenAt = 0;
     public volatile java.awt.image.BufferedImage dialogBackground;
+    public volatile long dialogBackgroundVersion;
     public volatile boolean videoFrameDirty = false;
     public java.awt.image.BufferedImage afterExamBackground;
     public java.awt.image.BufferedImage afterExamRainBackground;
     public java.awt.image.BufferedImage afterExamSnowBackground;
     public java.awt.image.BufferedImage afterExamSunBackground;
     public java.awt.image.BufferedImage secretEndingBackground;
+    public java.awt.image.BufferedImage happyEndingBackground;
+    public java.awt.image.BufferedImage secretEndingCardBackground;
     public java.awt.image.BufferedImage afterDateBackground;
     public java.awt.image.BufferedImage weddingBackground;
     public java.awt.image.BufferedImage trafficJamBackground;
@@ -133,6 +136,7 @@ public abstract class GameState extends JPanel implements ActionListener, KeyLis
     public boolean airSceneShown = false;
     public boolean roadPausedForTraffic = false;
     public long airSceneStarted = 0;
+    public boolean airRevealSoundPlayed = false;
     public long roadPausedAt = 0;
     public long lastSpawn = 0;
     public long stageStarted = 0;
@@ -145,6 +149,7 @@ public abstract class GameState extends JPanel implements ActionListener, KeyLis
     public boolean flightMode = false;
     public double heliX = 170, heliY = 300, heliTilt = 0;
     public double skyScroll = 0;
+    public double schoolRevealStartSkyScroll = -1;
     public long lastBird = 0;
     public final java.util.List<Bird> birds = new ArrayList<>();
     // ---- khung chat ----
@@ -233,6 +238,8 @@ public abstract class GameState extends JPanel implements ActionListener, KeyLis
     public int prevScreen = -1;
     // ---- pháo giấy (HE) ----
     public final java.util.List<Confetti> confetti = new ArrayList<>();
+    public long happyEndingStartAt = 0L;
+    public long secretEndingStartAt = 0L;
     public final java.util.List<double[]> pops = new ArrayList<>();
     public long lastBurst = 0, lastConfettiAt = 0;
     public java.util.List<Thing> things = new ArrayList<>();
@@ -243,8 +250,8 @@ public abstract class GameState extends JPanel implements ActionListener, KeyLis
         new Color(148, 205, 240), new Color(94, 119, 151), new Color(186, 202, 218), new Color(255, 194, 117), new Color(175, 202, 226)
     };
 
-    public static final double[] VEH_W = {50, 48, 50, 54, 58, 60, 26, 30, 40, 136, 68, 76, 28, 68, 88, 48, 34, 36, 32, 36};
-    public static final double[] VEH_H = {86, 76, 86, 100, 132, 168, 60, 40, 84, 172, 36, 48, 62, 68, 54, 30, 34, 36, 38, 36};
+    public static final double[] VEH_W = {66, 62, 66, 72, 76, 80, 26, 30, 40, 136, 68, 76, 28, 68, 88, 48, 34, 36, 32, 36};
+    public static final double[] VEH_H = {114, 98, 114, 133, 173, 224, 60, 40, 84, 172, 36, 48, 62, 68, 54, 30, 34, 36, 38, 36};
     public static final Color[] CAR_COLORS = {
         new Color(219, 93, 96), new Color(81, 146, 185), new Color(240, 242, 246), new Color(176, 184, 196),
         new Color(240, 200, 90), new Color(94, 170, 128), new Color(150, 110, 180), new Color(58, 62, 76)
@@ -253,10 +260,33 @@ public abstract class GameState extends JPanel implements ActionListener, KeyLis
     public abstract void beginDay();
     public abstract void resumeRoad();
 
+    public boolean isBossIntroDialogueActive() {
+        return flightMode && boss != null && boss.isIntroDialogueActive();
+    }
+
+    public boolean revealBossIntroDialogueImmediatelyIfTyping() {
+        if (!isBossIntroDialogueActive()) return false;
+        String fullText = sanbaka.model.BossEnemy.INTRO_DIALOGUE_TEXT;
+        if (boss.dialogueStartedAt == 0) boss.dialogueStartedAt = System.currentTimeMillis();
+        long revealDuration = (fullText.length() * 1000L + TYPEWRITER_CHARS_PER_SECOND - 1)
+                / TYPEWRITER_CHARS_PER_SECOND;
+        if (System.currentTimeMillis() - boss.dialogueStartedAt >= revealDuration) return false;
+        boss.dialogueStartedAt = System.currentTimeMillis() - revealDuration;
+        boss.dialogueBeepCharCount = fullText.length();
+        repaint();
+        return true;
+    }
+
     public String visibleDialogText(String fullText) {
         if (marioIntroDialogueMode && "Trò gì đây... Hình như là Mario!".equals(fullText)) {
             if (marioIntroDialogueStartedAt == 0) marioIntroDialogueStartedAt = System.currentTimeMillis();
             long elapsed = Math.max(0, System.currentTimeMillis() - marioIntroDialogueStartedAt);
+            int count = Math.min(fullText.length(), (int) (elapsed * TYPEWRITER_CHARS_PER_SECOND / 1000));
+            return fullText.substring(0, count);
+        }
+        if (isBossIntroDialogueActive() && sanbaka.model.BossEnemy.INTRO_DIALOGUE_TEXT.equals(fullText)) {
+            if (boss.dialogueStartedAt == 0) boss.dialogueStartedAt = System.currentTimeMillis();
+            long elapsed = Math.max(0, System.currentTimeMillis() - boss.dialogueStartedAt);
             int count = Math.min(fullText.length(), (int) (elapsed * TYPEWRITER_CHARS_PER_SECOND / 1000));
             return fullText.substring(0, count);
         }

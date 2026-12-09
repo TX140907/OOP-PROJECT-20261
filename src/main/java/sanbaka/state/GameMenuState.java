@@ -7,23 +7,30 @@ import sanbaka.model.Scene;
 
 /** Menu, điều hướng và tiến trình mở khóa cảnh. */
 public abstract class GameMenuState extends GameState {
+    public static final String SECRET_HINT_DIALOG_TEXT = "Bạn có bỏ lỡ thứ gì trên đường đến trường không ?:3";
     public Font titleFont = new Font("SansSerif", Font.BOLD, 42);
-    public static final boolean UNLOCK_ALL = true;      // true: mở khóa mọi cảnh và vào thẳng menu chọn cảnh để test
+    public static final boolean UNLOCK_ALL = false;     // true: mở khóa mọi cảnh và vào thẳng menu chọn cảnh để test
     public static final int SCENES = 11, HOWTO = 12, PAUSE = 13;
     public static final int SC_ROOM = 0, SC_JAM = 1, SC_AFTER = 2, SC_SECRET = 3;
     public static final int CARD_TO_DIALOG = 0, CARD_TO_ROOM = 1, CARD_TO_AIR = 2;
     public static final int FADE_ROOM = 2;
-    public static final java.io.File SAVE_FILE = new java.io.File(System.getProperty("user.home"), ".sanbaka_svbk_progress.properties");
+    public static final java.io.File SAVE_FILE = sanbaka.assets.AppPaths.saveFile();
 
     public final java.util.List<Scene> scenes = new ArrayList<>();
     public final java.util.List<MenuButton> btns = new ArrayList<>();
     public int maxScene = -1;           // cảnh xa nhất đã mở khóa
+    public long sceneUnlockVersion;
     public boolean won = false;         // đã thắng game (HE) chưa
+    public boolean dayFiveAfterCompleted = false;
     public int cardNext = CARD_TO_DIALOG;
     public int fadeDialogIndex = 0;
     public int mouseX = -1, mouseY = -1, menuSel = 0, backTarget = TITLE;
     public boolean menuKeyboardActive = false;
     public boolean menuForegroundOnly = false;
+    public boolean clearProgressDialog = false;
+    public boolean secretHintDialog = false;
+    public Runnable restartGameAction;
+    private int draggingVolumeSlider = -1;
     public int menuTransitionFrom = -1;
     public int menuTransitionTo = -1;
     public long menuTransitionStart = 0;
@@ -83,6 +90,11 @@ public abstract class GameMenuState extends GameState {
     }
 
     public boolean sceneUnlocked(int i) {
+        if (i >= 0 && i < scenes.size() && scenes.get(i).type == SC_SECRET) {
+            int dayFiveAfterScene = sceneIndex(SC_AFTER, 4);
+            return mysteryBoxSecured && dayFiveAfterScene >= 0
+                    && maxScene >= dayFiveAfterScene && dayFiveAfterCompleted;
+        }
         return UNLOCK_ALL || i <= maxScene;
     }
 
@@ -90,6 +102,7 @@ public abstract class GameMenuState extends GameState {
         int i = sceneIndex(type, dayIdx);
         if (i > maxScene) {
             maxScene = i;
+            sceneUnlockVersion++;
             saveProgress();
         }
     }
@@ -129,6 +142,7 @@ public abstract class GameMenuState extends GameState {
         }
         won = Boolean.parseBoolean(p.getProperty("won", "false").trim());
         mysteryBoxSecured = Boolean.parseBoolean(p.getProperty("mysteryBoxSecured", "false").trim());
+        dayFiveAfterCompleted = Boolean.parseBoolean(p.getProperty("dayFiveAfterCompleted", "false").trim());
     }
 
     public void saveProgress() {
@@ -141,6 +155,7 @@ public abstract class GameMenuState extends GameState {
             }
             p.setProperty("won", String.valueOf(won));
             p.setProperty("mysteryBoxSecured", String.valueOf(mysteryBoxSecured));
+            p.setProperty("dayFiveAfterCompleted", String.valueOf(dayFiveAfterCompleted));
             p.store(out, "Tuan thi cua SVBK - tien trinh choi");
         } catch (Exception e) {
             // không ghi được thì bỏ qua
@@ -270,6 +285,21 @@ public abstract class GameMenuState extends GameState {
         if (frozenUntil > 0) frozenUntil += d;
         if (iceSlipUntil > 0) iceSlipUntil += d;
         if (lastDogSpawn > 0) lastDogSpawn += d;
+        if (flightStartedAt > 0) flightStartedAt += d;
+        if (lastMissileFiredAt > 0) lastMissileFiredAt += d;
+        if (boss != null) {
+            if (boss.stateStartedAt > 0) boss.stateStartedAt += d;
+            if (boss.dialogueStartedAt > 0) boss.dialogueStartedAt += d;
+            if (boss.lastDashPickTime > 0) boss.lastDashPickTime += d;
+            if (boss.lastAimShootTime > 0) boss.lastAimShootTime += d;
+            if (boss.laserAimStart > 0) boss.laserAimStart += d;
+            if (boss.lastPlaneSpawn > 0) boss.lastPlaneSpawn += d;
+            if (boss.lastBirdSpawn > 0) boss.lastBirdSpawn += d;
+            if (boss.lastBombSpawn > 0) boss.lastBombSpawn += d;
+            if (boss.lastSquadronSpawn > 0) boss.lastSquadronSpawn += d;
+            if (boss.lastSprayShoot > 0) boss.lastSprayShoot += d;
+            if (boss.lastHitAt > 0) boss.lastHitAt += d;
+        }
         lastFrameAt = now;
         } else if (pausedScreen == MARIO) {
             if (marioGame != null) marioGame.resumeFromPause(now);
@@ -284,6 +314,15 @@ public abstract class GameMenuState extends GameState {
     }
 
     public void handleEscape() {
+        if (screen == SCENES && secretHintDialog) {
+            secretHintDialog = false;
+            returnFromMenuPage();
+            return;
+        }
+        if (screen == HOWTO && clearProgressDialog) {
+            clearProgressDialog = false;
+            return;
+        }
         if (screen == ROAD || screen == DIALOG || screen == ROOM || screen == MARIO) pauseGame();
         else if (screen == PAUSE) resumeFromPause();
         else if (screen == SCENES || screen == HOWTO || screen == INTRO) {
@@ -302,6 +341,12 @@ public abstract class GameMenuState extends GameState {
             case "scenes": openMenuPage(SCENES); break;
             case "chars": openMenuPage(INTRO); break;
             case "howto": openMenuPage(HOWTO); break;
+            case "secret_info":
+                secretHintDialog = true;
+                typedDialogIndex = dialogIndex;
+                typedDialogStartedAt = System.currentTimeMillis();
+                lastBeepCharCount = 0;
+                break;
             case "back": returnFromMenuPage(); break;
             case "pause": pauseGame(); break;
             case "resume": resumeFromPause(); break;
@@ -355,6 +400,41 @@ public abstract class GameMenuState extends GameState {
 
     public void handleClick(int x, int y) {
         if (menuTransitionTo >= 0) return;
+        if (screen == SCENES && secretHintDialog) {
+            if (x >= 20 && x <= 66 && y >= 16 && y <= 62) {
+                secretHintDialog = false;
+                returnFromMenuPage();
+            }
+            return;
+        }
+        if (screen == HOWTO && clearProgressDialog) {
+            if (x >= 340 && x <= 470 && y >= 350 && y <= 398) {
+                clearProgressDialog = false;
+                maxScene = -1;
+                won = false;
+                mysteryBoxSecured = false;
+                dayFiveAfterCompleted = false;
+                mysteryBoxCollected = false;
+                sceneUnlockVersion++;
+                try { java.nio.file.Files.deleteIfExists(SAVE_FILE.toPath()); } catch (Exception ignored) {}
+                if (restartGameAction != null) restartGameAction.run();
+            } else if (x >= 490 && x <= 620 && y >= 350 && y <= 398) {
+                clearProgressDialog = false;
+            }
+            return;
+        }
+        if (screen == HOWTO && x >= 340 && x <= 800 && y >= 130 && y <= 160) {
+            setSettingsVolumeFromSlider(0, x);
+            return;
+        }
+        if (screen == HOWTO && x >= 340 && x <= 800 && y >= 182 && y <= 212) {
+            setSettingsVolumeFromSlider(1, x);
+            return;
+        }
+        if (screen == HOWTO && x >= 330 && x <= 630 && y >= 230 && y <= 270) {
+            clearProgressDialog = true;
+            return;
+        }
         for (int i = btns.size() - 1; i >= 0; i--) {
             MenuButton b = btns.get(i);
             if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
@@ -367,8 +447,22 @@ public abstract class GameMenuState extends GameState {
     public void onMouse(int x, int y) {
         mouseX = x;
         mouseY = y;
+        if (screen == SCENES && secretHintDialog) {
+            boolean over = x >= 20 && x <= 66 && y >= 16 && y <= 62;
+            setCursor(Cursor.getPredefinedCursor(over ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+            return;
+        }
+        if (screen == HOWTO && clearProgressDialog) {
+            boolean overConfirmButton = x >= 340 && x <= 470 && y >= 350 && y <= 398
+                    || x >= 490 && x <= 620 && y >= 350 && y <= 398;
+            setCursor(Cursor.getPredefinedCursor(overConfirmButton ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+            return;
+        }
+        if (draggingVolumeSlider >= 0 && screen == HOWTO) {
+            setSettingsVolumeFromSlider(draggingVolumeSlider, x);
+        }
         menuKeyboardActive = false;
-        boolean over = false;
+        boolean over = screen == HOWTO && x >= 330 && x <= 630 && y >= 230 && y <= 270;
         for (MenuButton b : btns) {
             if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
                 over = true;
@@ -376,6 +470,23 @@ public abstract class GameMenuState extends GameState {
             }
         }
         setCursor(Cursor.getPredefinedCursor(over ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+    }
+
+    public void beginSettingsSliderDrag(int x, int y) {
+        if (screen != HOWTO || clearProgressDialog) return;
+        if (y >= 130 && y <= 160 && x >= 340 && x <= 800) draggingVolumeSlider = 0;
+        else if (y >= 182 && y <= 212 && x >= 340 && x <= 800) draggingVolumeSlider = 1;
+        if (draggingVolumeSlider >= 0) setSettingsVolumeFromSlider(draggingVolumeSlider, x);
+    }
+
+    public void endSettingsSliderDrag() {
+        draggingVolumeSlider = -1;
+    }
+
+    private void setSettingsVolumeFromSlider(int slider, int x) {
+        float value = Math.max(0f, Math.min(1f, (x - 360) / 420f));
+        if (slider == 0) sanbaka.assets.SoundManager.setMusicVolume(value);
+        else sanbaka.assets.SoundManager.setEffectsVolume(value);
     }
 
     // ---------- vẽ nút bấm ----------

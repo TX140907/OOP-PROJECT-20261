@@ -17,6 +17,23 @@ if (-not (Test-Path $outputDir)) {
     New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
 }
 
+$nativeSource = Join-Path $projectRoot "src\main\cpp\SanbakaVideoConverter.cpp"
+$nativeDir = Join-Path $projectRoot "build\native"
+if (Test-Path $nativeSource) {
+    $nativeCompiler = Get-Command g++ -ErrorAction SilentlyContinue
+    if ($null -eq $nativeCompiler) {
+        Write-Warning "g++ not found; the game will use its Java video conversion fallback."
+    } else {
+        New-Item -ItemType Directory -Force -Path $nativeDir | Out-Null
+        $nativeLibrary = Join-Path $nativeDir "SanbakaVideoConverter.dll"
+        & $nativeCompiler.Source -std=c++17 -O3 -shared -static -static-libgcc -static-libstdc++ `
+            -o $nativeLibrary $nativeSource
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warning "C++ video converter build failed; the game will use its Java fallback."
+        }
+    }
+}
+
 Get-ChildItem -Path "$projectRoot\src\main\java" -Recurse -Filter "tempCodeRunnerFile*.java" | Remove-Item -Force -ErrorAction SilentlyContinue
 $sourceFiles = @(Get-ChildItem -Path "$projectRoot\src\main\java" -Recurse -Filter "*.java" | ForEach-Object FullName)
 
@@ -42,11 +59,8 @@ $cp = "$outputDir;$(Join-Path $projectRoot 'assets');$projectRoot"
 $javaArgs = @(
     '--enable-native-access=ALL-UNNAMED',
     '-Dsun.awt.noerasebackground=true',
-    '-Dsun.java2d.d3d=true',
-    '-Dsun.java2d.transaccel=true',
-    '-Dsun.java2d.ddforcevram=true',
-    '-Dsun.java2d.noddraw=false',
-    '-Dsun.java2d.opengl=false',
+    '-Dsun.java2d.d3d=false',
+    '-Dsun.java2d.opengl=true',
     '-Dsanbaka.perfLog=false',
     '-cp', $cp,
     'sanbaka.SanbakaGame'

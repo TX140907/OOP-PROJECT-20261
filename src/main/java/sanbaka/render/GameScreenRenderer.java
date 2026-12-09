@@ -6,11 +6,18 @@ import sanbaka.state.GameState;
 import java.awt.*;
 import java.awt.event.*;
 import java.awt.geom.*;
+import java.awt.image.BufferedImage;
 import java.util.*;
 import javax.swing.*;
 
 public class GameScreenRenderer extends GameMenuRenderer {
     private static final boolean IS_WINDOWS = System.getProperty("os.name", "").toLowerCase().contains("win");
+    private static final int MENU_TRANSITION_CACHE_SCALE = 2;
+    private BufferedImage roomBackgroundCache;
+    private int roomBackgroundCacheDay = -1;
+    private long roomBackgroundCacheNanos;
+    private final java.util.Map<Integer, BufferedImage> menuTransitionPageCache = new java.util.HashMap<>();
+    private long menuTransitionCacheUnlockVersion = -1;
 
     @Override
     void drawPauseBackground(Graphics2D g) {
@@ -29,7 +36,10 @@ public class GameScreenRenderer extends GameMenuRenderer {
             }
             else if (marioStoryMode) drawMarioStoryOverlay(g);
         }
-        else drawRoad(g);
+        else {
+            drawRoad(g);
+            if (isBossIntroDialogueActive()) drawBossIntroDialogueOverlay(g);
+        }
     }
     void drawFade(Graphics2D g) {
         if (fadeKind == FADE_ROOM) {
@@ -219,13 +229,17 @@ public class GameScreenRenderer extends GameMenuRenderer {
     }
 
     void drawEnding(Graphics2D g, boolean happy) {
+        if (happy && screen == ENDING_HE) {
+            drawHappyEnding(g);
+            return;
+        }
+        if (happy && screen == ENDING_SE) {
+            drawSecretEnding(g);
+            return;
+        }
         long now = System.currentTimeMillis();
         g.setColor(happy ? new Color(255, 228, 234) : new Color(221, 230, 239));
         g.fillRect(0, 0, W, H);
-        if (happy) {
-            drawPopper(g, 36, H - 6, 0.5);
-            drawPopper(g, W - 36, H - 6, -0.5);
-        }
         panel(g, 90, 120, 780, 390, Color.WHITE);
         g.setColor(happy ? PINK : new Color(91, 110, 139));
         g.setFont(new Font("Dialog", Font.BOLD, 15));
@@ -261,6 +275,105 @@ public class GameScreenRenderer extends GameMenuRenderer {
         if (happy) drawConfetti(g, now);
     }
 
+    private void drawHappyEnding(Graphics2D g) {
+        long now = System.currentTimeMillis();
+        if (happyEndingStartAt <= 0) happyEndingStartAt = now;
+        long elapsed = Math.max(0, now - happyEndingStartAt);
+        if (happyEndingBackground != null) g.drawImage(happyEndingBackground, 0, 0, W, H, null);
+        else {
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, W, H);
+        }
+
+        long whiteFadeMs = 1300;
+        if (elapsed < whiteFadeMs) {
+            int alpha = (int) Math.round(255 * (1.0 - elapsed / (double) whiteFadeMs));
+            g.setColor(new Color(255, 255, 255, Math.max(0, Math.min(255, alpha))));
+            g.fillRect(0, 0, W, H);
+        }
+
+        long cardDelayMs = 3000;
+        if (elapsed >= cardDelayMs) {
+            float fade = Math.min(1f, (elapsed - cardDelayMs) / 900f);
+            int alpha = Math.round(132 * fade);
+            int x = 570, y = 128, w = 375, h = 250;
+            g.setColor(new Color(0, 0, 0, alpha));
+            g.fill(new RoundRectangle2D.Double(x, y, w, h, 30, 30));
+
+            int textAlpha = Math.round(255 * fade);
+            g.setColor(new Color(255, 255, 255, textAlpha));
+            g.setFont(titleFont.deriveFont(Font.BOLD, 20f));
+            g.drawString("HAPPY ENDING", x + 18, y + 34);
+            g.setFont(titleFont.deriveFont(Font.BOLD, 34f));
+            g.drawString("LỜI HẸN Ở C1", x + 18, y + 84);
+            g.setFont(new Font("Dialog", Font.PLAIN, 17));
+            g.drawString("Một tuần thi vất vả đã khép lại.", x + 18, y + 128);
+            g.drawString("Chúc mừng bạn đã được đi hẹn hò", x + 18, y + 162);
+            g.drawString("cùng Sanbaka.", x + 18, y + 183);
+            g.setFont(new Font("Dialog", Font.BOLD, 14));
+            String prompt = "ENTER / SPACE  ·  TIẾP TỤC";
+            g.drawString(prompt, x + w - 18 - g.getFontMetrics().stringWidth(prompt), y + h - 15);
+        }
+        drawConfetti(g, now);
+    }
+
+    private void drawSecretEnding(Graphics2D g) {
+        long now = System.currentTimeMillis();
+        if (secretEndingStartAt <= 0) secretEndingStartAt = now;
+        long elapsed = Math.max(0, now - secretEndingStartAt);
+        if (secretEndingCardBackground != null) g.drawImage(secretEndingCardBackground, 0, 0, W, H, null);
+        else {
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, W, H);
+        }
+
+        long whiteFadeMs = 1300;
+        if (elapsed < whiteFadeMs) {
+            int alpha = (int) Math.round(255 * (1.0 - elapsed / (double) whiteFadeMs));
+            g.setColor(new Color(255, 255, 255, Math.max(0, Math.min(255, alpha))));
+            g.fillRect(0, 0, W, H);
+        }
+
+        long cardDelayMs = 3000;
+        if (elapsed >= cardDelayMs) {
+            float fade = Math.min(1f, (elapsed - cardDelayMs) / 900f);
+            int x = 20, y = 210, w = 430, h = 214;
+            g.setColor(new Color(0, 0, 0, Math.round(132 * fade)));
+            g.fill(new RoundRectangle2D.Double(x, y, w, h, 30, 30));
+
+            g.setColor(new Color(255, 255, 255, Math.round(255 * fade)));
+            g.setFont(titleFont.deriveFont(Font.BOLD, 20f));
+            g.drawString("SECRET ENDING", x + 18, y + 34);
+            g.setFont(titleFont.deriveFont(Font.BOLD, 34f));
+            g.drawString("LỜI HỨA TRỌN ĐỜI", x + 18, y + 84);
+            g.setFont(new Font("Dialog", Font.PLAIN, 14));
+            drawWrapped(g, "Một nhiệm vụ bí mật đã đưa hai người đến bên nhau.",
+                    x + 18, y + 128, w - 36, 21);
+            drawWrapped(g, "Và cuộc hành trình của họ sẽ còn tiếp tục.",
+                    x + 18, y + 162, w - 36, 21);
+            g.setFont(new Font("Dialog", Font.BOLD, 14));
+            String prompt = "ENTER / SPACE  ·  VỀ MENU";
+            g.drawString(prompt, x + w - 18 - g.getFontMetrics().stringWidth(prompt), y + h - 15);
+        }
+        drawConfetti(g, now);
+    }
+
+    private void drawSecretHintDialog(Graphics2D g) {
+        g.setColor(new Color(12, 16, 26, 135));
+        g.fillRect(0, 0, W, H);
+        BufferedImage expression = sanbakaExpressionImages.get("binh_thuong");
+        if (expression != null) {
+            int height = (int) Math.round(H * 1.25);
+            int width = (int) Math.round(expression.getWidth()
+                    * (height / (double) expression.getHeight()));
+            int x = W - width;
+            int y = -(int) Math.round(height * 0.08);
+            g.drawImage(expression, x, y, width, height, null);
+        }
+        drawDialogueBox(g, new Line("Sanbaka", SECRET_HINT_DIALOG_TEXT));
+        drawBackButton(g);
+    }
+
     void drawMenuPageForeground(Graphics2D g, int page) {
         if (page == TITLE) drawTitle(g);
         else if (page == SCENES) drawScenes(g);
@@ -289,22 +402,21 @@ public class GameScreenRenderer extends GameMenuRenderer {
         }
         targetBackground.dispose();
 
-        menuForegroundOnly = true;
         Graphics2D outgoing = (Graphics2D) g.create();
         outgoing.translate(menuTransitionTo == TITLE ? slide * W : -slide * W, 0);
-        drawMenuPageForeground(outgoing, menuTransitionFrom);
+        outgoing.drawImage(cacheMenuTransitionPage(menuTransitionFrom), 0, 0, W, H, null);
         outgoing.dispose();
 
         Graphics2D incoming = (Graphics2D) g.create();
         incoming.translate(menuTransitionTo == TITLE ? -(1 - slide) * W : (1 - slide) * W, 0);
-        drawMenuPageForeground(incoming, menuTransitionTo);
+        incoming.drawImage(cacheMenuTransitionPage(menuTransitionTo), 0, 0, W, H, null);
         incoming.dispose();
-        menuForegroundOnly = false;
 
         if (progress >= 1) {
             screen = menuTransitionTo;
             menuTransitionFrom = -1;
             menuTransitionTo = -1;
+            invalidateMenuTransitionPages();
         }
     }
 
@@ -312,7 +424,16 @@ public class GameScreenRenderer extends GameMenuRenderer {
         countFrame();
         long perfStart = PERF_LOG_ENABLED ? System.nanoTime() : 0L;
         super.paintComponent(gg);
-        Graphics2D g=(Graphics2D)gg;
+        Graphics2D g = (Graphics2D) gg.create();
+        double scale = Math.min(getWidth() / (double) W, getHeight() / (double) H);
+        if (!Double.isFinite(scale) || scale <= 0) scale = 1.0;
+        double offsetX = (getWidth() - W * scale) / 2.0;
+        double offsetY = (getHeight() - H * scale) / 2.0;
+        g.setColor(Color.BLACK);
+        g.fillRect(0, 0, getWidth(), getHeight());
+        g.translate(offsetX, offsetY);
+        g.scale(scale, scale);
+        g.clipRect(0, 0, W, H);
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_SPEED);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
@@ -326,16 +447,23 @@ public class GameScreenRenderer extends GameMenuRenderer {
         else if (screen == TITLE) drawTitle(g);
         else if (screen == ROAD) {
             drawRoad(g);
+            if (isBossIntroDialogueActive()) drawBossIntroDialogueOverlay(g);
             drawPauseButton(g);
         }
         else if (screen == INTRO) { drawIntro(g); drawBackButton(g); }
-        else if (screen == SCENES) drawScenes(g);
+        else if (screen == SCENES) {
+            drawScenes(g);
+            if (secretHintDialog) drawSecretHintDialog(g);
+        }
         else if (screen == HOWTO) drawHowto(g);
         else if (screen == PAUSE) drawPause(g);
         else if (screen == FADE) drawFade(g);
         else if (screen == CARD) drawCard(g);
         else if (screen == ROOM) {
-            drawRoom(g);
+            drawCachedRoomBackground(g);
+            drawRoomPhotoAvatars(g);
+            drawRoomCalendar(g);
+            drawRoomClock(g);
             drawKomoriExpression(g, dialogIndex);
             drawLandlordExpression(g, dialogIndex);
             drawRoomTitle(g);
@@ -369,6 +497,147 @@ public class GameScreenRenderer extends GameMenuRenderer {
             Toolkit.getDefaultToolkit().sync();
         }
         if (PERF_LOG_ENABLED) recordPerformance(true, System.nanoTime() - perfStart);
+        g.dispose();
+    }
+
+    private void drawCachedRoomBackground(Graphics2D g) {
+        long now = System.nanoTime();
+        int roomDay = Math.max(0, Math.min(day, 4));
+        if (roomBackgroundCache == null || roomBackgroundCacheDay != roomDay
+                || now - roomBackgroundCacheNanos >= 100_000_000L) {
+            if (roomBackgroundCache == null) {
+                roomBackgroundCache = new BufferedImage(W, H, BufferedImage.TYPE_INT_ARGB);
+            }
+            Graphics2D cacheGraphics = roomBackgroundCache.createGraphics();
+            drawRoom(cacheGraphics);
+            cacheGraphics.dispose();
+            roomBackgroundCacheDay = roomDay;
+            roomBackgroundCacheNanos = now;
+        }
+        g.drawImage(roomBackgroundCache, 0, 0, null);
+    }
+
+    /** Redraw the small wall-photo portraits at display resolution after the room background cache. */
+    private void drawRoomPhotoAvatars(Graphics2D g) {
+        drawAvatar(g, "Thắng", 145, 148, 17);
+        drawAvatar(g, "Sanbaka", 175, 148, 17);
+    }
+
+    private void drawRoomCalendar(Graphics2D g) {
+        int d = Math.max(0, Math.min(day, 4));
+        int x = 236, y = 112;
+        Stroke oldStroke = g.getStroke();
+        g.setColor(new Color(0, 0, 0, 25));
+        g.fill(new RoundRectangle2D.Double(x + 3, y + 4, 132, 96, 12, 12));
+        g.setColor(Color.WHITE);
+        g.fill(new RoundRectangle2D.Double(x, y, 132, 96, 12, 12));
+        g.setColor(PINK);
+        g.fill(new RoundRectangle2D.Double(x, y, 132, 26, 12, 12));
+        g.fillRect(x, y + 14, 132, 12);
+        g.setColor(Color.WHITE);
+        g.setFont(new Font("Dialog", Font.BOLD, 13));
+        String heading = "TUẦN THI";
+        g.drawString(heading, x + 66 - g.getFontMetrics().stringWidth(heading) / 2, y + 18);
+        for (int i = 0; i < 5; i++) {
+            double cx = x + 22 + i * 22, cy = y + 52;
+            if (i < d) {
+                g.setColor(new Color(226, 230, 238));
+                g.fill(new Ellipse2D.Double(cx - 9, cy - 9, 18, 18));
+                g.setColor(new Color(120, 190, 160));
+                g.setStroke(new BasicStroke(2.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                Path2D.Double tick = new Path2D.Double();
+                tick.moveTo(cx - 4, cy);
+                tick.lineTo(cx - 1, cy + 3.5);
+                tick.lineTo(cx + 5, cy - 4);
+                g.draw(tick);
+                g.setStroke(oldStroke);
+            } else if (i == d) {
+                double pulse = 1 + 0.08 * Math.sin(System.nanoTime() / 260_000_000.0);
+                g.setColor(PINK);
+                g.fill(new Ellipse2D.Double(cx - 10 * pulse, cy - 10 * pulse, 20 * pulse, 20 * pulse));
+                g.setColor(Color.WHITE);
+                g.setFont(new Font("Dialog", Font.BOLD, 12));
+                g.drawString("" + (i + 1), (float) (cx - 3.5), (float) (cy + 4.5));
+            } else {
+                g.setColor(new Color(190, 196, 208));
+                g.setStroke(new BasicStroke(1.5f));
+                g.draw(new Ellipse2D.Double(cx - 9, cy - 9, 18, 18));
+                g.setStroke(oldStroke);
+                g.setFont(new Font("Dialog", Font.PLAIN, 12));
+                g.drawString("" + (i + 1), (float) (cx - 3.5), (float) (cy + 4.5));
+            }
+        }
+        g.setColor(new Color(120, 126, 140));
+        g.setFont(new Font("Dialog", Font.PLAIN, 12));
+        String note = d == 4 ? "Ngày cuối rồi, cố lên!" : "Ngày " + (d + 1) + " / 5";
+        g.drawString(note, x + 66 - g.getFontMetrics().stringWidth(note) / 2, y + 84);
+        g.setStroke(oldStroke);
+    }
+
+    private void drawRoomClock(Graphics2D g) {
+        int d = Math.max(0, Math.min(day, 4));
+        double cx = 470, cy = 150;
+        g.setColor(new Color(150, 104, 76));
+        g.fill(new Ellipse2D.Double(cx - 31, cy - 31, 62, 62));
+        g.setColor(Color.WHITE);
+        g.fill(new Ellipse2D.Double(cx - 26, cy - 26, 52, 52));
+        g.setColor(new Color(150, 156, 170));
+        for (int i = 0; i < 12; i++) {
+            double angle = i * Math.PI / 6;
+            g.fill(new Ellipse2D.Double(cx + 21 * Math.sin(angle) - 1.5,
+                    cy - 21 * Math.cos(angle) - 1.5, 3, 3));
+        }
+        double minute = 30 + d;
+        double minuteAngle = minute * Math.PI / 30;
+        double hourAngle = (6 + minute / 60.0) * Math.PI / 6;
+        Stroke oldStroke = g.getStroke();
+        g.setColor(INK);
+        g.setStroke(new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.draw(new Line2D.Double(cx, cy, cx + 12 * Math.sin(hourAngle), cy - 12 * Math.cos(hourAngle)));
+        g.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.draw(new Line2D.Double(cx, cy, cx + 19 * Math.sin(minuteAngle), cy - 19 * Math.cos(minuteAngle)));
+        g.setStroke(oldStroke);
+    }
+
+    public void prepareMenuTransitionPages() {
+        for (int page : new int[]{TITLE, SCENES, INTRO, HOWTO}) cacheMenuTransitionPage(page);
+        btns.clear();
+    }
+
+    public void invalidateMenuTransitionPages() {
+        menuTransitionPageCache.clear();
+        menuTransitionCacheUnlockVersion = sceneUnlockVersion;
+    }
+
+    private BufferedImage cacheMenuTransitionPage(int page) {
+        if (menuTransitionCacheUnlockVersion != sceneUnlockVersion) {
+            menuTransitionPageCache.clear();
+            menuTransitionCacheUnlockVersion = sceneUnlockVersion;
+        }
+        BufferedImage cached = menuTransitionPageCache.get(page);
+        if (cached != null) return cached;
+        BufferedImage pageImage = new BufferedImage(W * MENU_TRANSITION_CACHE_SCALE,
+                H * MENU_TRANSITION_CACHE_SCALE, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D pageGraphics = pageImage.createGraphics();
+        pageGraphics.scale(MENU_TRANSITION_CACHE_SCALE, MENU_TRANSITION_CACHE_SCALE);
+        pageGraphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        pageGraphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        boolean previousForegroundOnly = menuForegroundOnly;
+        menuForegroundOnly = true;
+        drawMenuPageForeground(pageGraphics, page);
+        menuForegroundOnly = previousForegroundOnly;
+        pageGraphics.dispose();
+        menuTransitionPageCache.put(page, pageImage);
+        return pageImage;
+    }
+
+    public Point toGameCoordinates(int componentX, int componentY) {
+        double scale = Math.min(getWidth() / (double) W, getHeight() / (double) H);
+        if (!Double.isFinite(scale) || scale <= 0) scale = 1.0;
+        double offsetX = (getWidth() - W * scale) / 2.0;
+        double offsetY = (getHeight() - H * scale) / 2.0;
+        return new Point((int) Math.floor((componentX - offsetX) / scale),
+                (int) Math.floor((componentY - offsetY) / scale));
     }
 
     boolean roomAwake() {
@@ -597,28 +866,6 @@ public class GameScreenRenderer extends GameMenuRenderer {
         g.setColor(new Color(120, 190, 130));
         g.fill(new Ellipse2D.Double(874, 262, 12, 24));
 
-        // dây đèn
-        Path2D.Double wire = new Path2D.Double();
-        wire.moveTo(0, 96);
-        for (int x = 0; x < W; x += 160) wire.quadTo(x + 80, 128, x + 160, 96);
-        g.setColor(new Color(80, 70, 66));
-        g.setStroke(new BasicStroke(1.6f));
-        g.draw(wire);
-        g.setStroke(oldStroke);
-        for (int x = 0; x < W; x += 160) {
-            for (int k = 1; k <= 3; k++) {
-                double t = k / 4.0;
-                double lx = x + 160 * t, ly = 96 + 64 * t * (1 - t);
-                int idx = (x / 160) * 3 + k;
-                Color c = idx % 3 == 0 ? new Color(255, 214, 120) : idx % 3 == 1 ? new Color(255, 160, 190) : new Color(150, 226, 204);
-                double pulse = 0.65 + 0.35 * Math.sin(now / 420.0 + idx);
-                g.setColor(new Color(c.getRed(), c.getGreen(), c.getBlue(), (int) (70 * pulse)));
-                g.fill(new Ellipse2D.Double(lx - 12, ly - 6, 24, 24));
-                g.setColor(c);
-                g.fill(new Ellipse2D.Double(lx - 4, ly, 8, 11));
-            }
-        }
-
         // ánh sáng theo thời tiết từng ngày
         Color[] tint = {
             new Color(255, 240, 200, 0), new Color(60, 80, 120, 38), new Color(150, 190, 240, 30),
@@ -681,6 +928,10 @@ public class GameScreenRenderer extends GameMenuRenderer {
 
     private void drawMarioIntroDialogueOverlay(Graphics2D g) {
         drawDialogueBox(g, new Line("Thắng", "Trò gì đây... Hình như là Mario!"));
+    }
+
+    private void drawBossIntroDialogueOverlay(Graphics2D g) {
+        drawDialogueBox(g, new Line(BossEnemy.BOSS_NAME, BossEnemy.INTRO_DIALOGUE_TEXT));
     }
     void drawMarioStoryOverlay(Graphics2D g) {
         if (dialogIndex < 0 || dialogIndex >= lines.size()) return;
@@ -854,7 +1105,7 @@ public class GameScreenRenderer extends GameMenuRenderer {
     private boolean isLandlordExpressionActive(int idx) {
         Line current = lines.get(idx);
         if (current.who.equals("Thắng")
-                && current.text.startsWith("Đi thôi mày. nhanh ko làm cổ đông cho trường giờ")) return false;
+                && current.text.startsWith("Đi thôi mày, nhanh ko làm cổ đông cho trường giờ!")) return false;
         if (current.who.startsWith("Chủ trọ")) return true;
         if (!current.who.equals("Thắng")) return false;
         for (int i = idx - 1; i >= 0; i--) {
@@ -1047,14 +1298,6 @@ public class GameScreenRenderer extends GameMenuRenderer {
         double ease = 1 - Math.pow(1 - Math.min(1.0, t * 1.5), 3);
         double hx = W / 2.0 + Math.sin(now / 400.0) * 6;
         double hy = -90 + 390 * ease;
-        Stroke oldStroke = g.getStroke();
-        g.setColor(new Color(90, 70, 60));
-        g.setStroke(new BasicStroke(3f));
-        double top = hy + 52;
-        g.draw(new Line2D.Double(hx - 8, top, hx - 8, top + 130));
-        g.draw(new Line2D.Double(hx + 8, top, hx + 8, top + 130));
-        for (int i = 1; i <= 6; i++) g.draw(new Line2D.Double(hx - 8, top + i * 20, hx + 8, top + i * 20));
-        g.setStroke(oldStroke);
         drawHelicopter(g, hx, hy, 0.05, now / 1000.0, 1.25, false);
         panel(g, 250, 36, 460, 88, new Color(255, 255, 255, 228));
         g.setColor(INK);

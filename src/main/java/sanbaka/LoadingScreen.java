@@ -49,10 +49,10 @@ final class LoadingScreen extends JPanel {
     }
 
     static BufferedImage loadBackground() {
-        String[] paths = {"assets/background/sanbaka2.jpg", "OOP-PROJECT-20261/assets/background/sanbaka2.jpg"};
-        for (String path : paths) {
-            File file = new File(path);
-            if (!file.isFile()) continue;
+        File file = sanbaka.assets.AppPaths.findFirstExistingFile(
+                "assets/background/sanbaka2.jpg",
+                "OOP-PROJECT-20261/assets/background/sanbaka2.jpg");
+        if (file != null) {
             try { return ImageIO.read(file); } catch (Exception ignored) {}
         }
         for (String path : new String[]{"/assets/background/sanbaka2.jpg", "/background/sanbaka2.jpg"}) {
@@ -64,10 +64,10 @@ final class LoadingScreen extends JPanel {
     }
 
     static Font loadTitleFont() {
-        String[] paths = {"assets/fonts/1FTV-VIP-Starborn.ttf", "OOP-PROJECT-20261/assets/fonts/1FTV-VIP-Starborn.ttf"};
-        for (String path : paths) {
-            File file = new File(path);
-            if (!file.isFile()) continue;
+        File file = sanbaka.assets.AppPaths.findFirstExistingFile(
+                "assets/fonts/1FTV-VIP-Starborn.ttf",
+                "OOP-PROJECT-20261/assets/fonts/1FTV-VIP-Starborn.ttf");
+        if (file != null) {
             try { return Font.createFont(Font.TRUETYPE_FONT, file).deriveFont(Font.BOLD, 52f); }
             catch (Exception ignored) {}
         }

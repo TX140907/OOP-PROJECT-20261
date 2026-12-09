@@ -18,6 +18,19 @@ if errorlevel 1 (
 if not exist "build\classes" mkdir "build\classes"
 if errorlevel 1 goto failed
 
+if exist "src\main\cpp\SanbakaVideoConverter.cpp" (
+    where g++ >nul 2>&1
+    if errorlevel 1 (
+        echo [CANH BAO] Khong tim thay g++; game se dung bo chuyen doi video Java du phong.
+    ) else (
+        if not exist "build\native" mkdir "build\native"
+        g++ -std=c++17 -O3 -shared -static -static-libgcc -static-libstdc++ -o "build\native\SanbakaVideoConverter.dll" "src\main\cpp\SanbakaVideoConverter.cpp"
+        if errorlevel 1 (
+            echo [CANH BAO] Build bo chuyen doi C++ that bai; game se dung bo Java du phong.
+        )
+    )
+)
+
 for /r "src\main\java" %%f in (tempCodeRunnerFile*.java) do del /f /q "%%f" >nul 2>&1
 
 (for /r "src\main\java" %%f in (*.java) do (
@@ -30,7 +43,7 @@ if errorlevel 1 goto failed
 
 if /i "%~1"=="--build-only" goto success
 
-java --enable-native-access=ALL-UNNAMED -Dsun.java2d.d3d=false -Dsun.java2d.opengl=true -Dsun.awt.noerasebackground=true -cp "build/classes;assets;." sanbaka.SanbakaGame
+java --enable-native-access=ALL-UNNAMED -Dsun.java2d.d3d=false -Dsun.java2d.opengl=true -Dsanbaka.perfLog=false -Dsun.awt.noerasebackground=true -cp "build/classes;assets;." sanbaka.SanbakaGame
 if errorlevel 1 goto failed
 
 :success

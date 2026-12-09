@@ -56,12 +56,8 @@ public final class MarioAssets {
     }
 
     private static void loadOverridesFromDisk() {
-        File baseDir = new File("assets/mario");
+        File baseDir = sanbaka.assets.AppPaths.resolveFile("assets/mario");
         if (!baseDir.isDirectory()) {
-            baseDir.mkdirs();
-            new File(baseDir, "player").mkdirs();
-            new File(baseDir, "enemies").mkdirs();
-            new File(baseDir, "tiles").mkdirs();
             return;
         }
 

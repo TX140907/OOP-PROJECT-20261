@@ -64,16 +64,13 @@ public class BossConfig {
         Properties prop = new Properties();
         InputStream is = null;
         try {
-            File localFile = new File("boss_config.properties");
-            if (localFile.exists()) {
+            File localFile = sanbaka.assets.AppPaths.findFirstExistingFile(
+                    "boss_config.properties",
+                    "OOP-PROJECT-20261/boss_config.properties");
+            if (localFile != null) {
                 is = new FileInputStream(localFile);
             } else {
-                File subFile = new File("OOP-PROJECT-20261/boss_config.properties");
-                if (subFile.exists()) {
-                    is = new FileInputStream(subFile);
-                } else {
-                    is = BossConfig.class.getResourceAsStream("/boss_config.properties");
-                }
+                is = BossConfig.class.getResourceAsStream("/boss_config.properties");
             }
             if (is != null) {
                 prop.load(new InputStreamReader(is, java.nio.charset.StandardCharsets.UTF_8));

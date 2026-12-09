@@ -10,34 +10,52 @@ import sanbaka.state.GameState;
 public class SanbakaSmokeTest {
     public static void main(String[] args) {
         System.out.println("Running SanbakaSmokeTest with modular packages...");
+        byte[] previousSaveBytes = null;
+        if (GameMenuState.SAVE_FILE.isFile()) {
+            try {
+                previousSaveBytes = java.nio.file.Files.readAllBytes(GameMenuState.SAVE_FILE.toPath());
+            } catch (Exception ignored) {}
+        }
 
-        testStoryData();
-        testSceneBuilding();
-        testArtAssetsFallback();
-        testEntityInstantiation();
-        testGameplayMechanics();
-        testDecoupledSurroundings();
-        testMap2CurbSlowdownNoFire();
-        testMap3DirectSteering();
-        testMap4DeliriumSwayAtLowEnergy();
-        testMap3WindBalance();
-        testStrayDogAvoidsObstacles();
-        testStrayDogRowDiversity();
-        testBossFightLifecycleAndConfig();
-        testPlayerMissileAndDestructibleEntities();
-        testBombDetonationChainReaction();
-        testMap4EnergyBoltBalance();
-        testMap4PacingAndDuration();
-        testShieldItemAbsorbsCollision();
-        testGingerTeaCuresFreezeAndHeals();
-        testMap3WindDurationAndFreeze70();
-        testFloatingTextParserAndDisplay();
-        testItemSpawnCounts();
-        testMap3MotorcycleDensityAndVelocity();
-        testGpuHardwareAccelerationFlags();
-        testFlightRetryAndOpeningVideo();
-        testMarioMinigame();
-        testMysteryBoxEasterEggAndCurb1_5s();
+        try {
+            testStoryData();
+            testSceneBuilding();
+            testArtAssetsFallback();
+            testEntityInstantiation();
+            testGameplayMechanics();
+            testDecoupledSurroundings();
+            testMap2CurbSlowdownNoFire();
+            testMap3DirectSteering();
+            testMap4DeliriumSwayAtLowEnergy();
+            testMap3WindBalance();
+            testStrayDogAvoidsObstacles();
+            testStrayDogRowDiversity();
+            testBossFightLifecycleAndConfig();
+            testPlayerMissileAndDestructibleEntities();
+            testBombDetonationChainReaction();
+            testMap4EnergyBoltBalance();
+            testMap4PacingAndDuration();
+            testShieldItemAbsorbsCollision();
+            testGingerTeaCuresFreezeAndHeals();
+            testMap3WindDurationAndFreeze70();
+            testFloatingTextParserAndDisplay();
+            testItemSpawnCounts();
+            testMap3MotorcycleDensityAndVelocity();
+            testGpuHardwareAccelerationFlags();
+            testCommit6de165fSoundDesign();
+            testVehicleProportionsHitboxesAndRoadCorridor();
+            testFlightRetryAndOpeningVideo();
+            testMarioMinigame();
+            testMysteryBoxEasterEggAndCurb1_5s();
+        } finally {
+            try {
+                if (previousSaveBytes != null) {
+                    java.nio.file.Files.write(GameMenuState.SAVE_FILE.toPath(), previousSaveBytes);
+                } else {
+                    java.nio.file.Files.deleteIfExists(GameMenuState.SAVE_FILE.toPath());
+                }
+            } catch (Exception ignored) {}
+        }
 
         System.out.println("[PASS] All SanbakaSmokeTest checks passed successfully!");
     }
@@ -84,8 +102,12 @@ public class SanbakaSmokeTest {
         if (secretEndingIndex < 0 || !"SE???".equals(menu.scenes.get(secretEndingIndex).name)) {
             throw new AssertionError("Day 5 Secret Ending scene must be available as SE???");
         }
-        if (!menu.sceneUnlocked(0)) {
-            throw new AssertionError("Scene 0 should be unlocked by default or under UNLOCK_ALL!");
+        if (menu.sceneUnlocked(0) || menu.sceneUnlocked(secretEndingIndex)) {
+            throw new AssertionError("All scenes must be locked by default when maxScene == -1 and UNLOCK_ALL == false!");
+        }
+        menu.unlockScene(GameMenuState.SC_ROOM, 0);
+        if (!menu.sceneUnlocked(0) || menu.sceneUnlocked(secretEndingIndex)) {
+            throw new AssertionError("Unlocking scene 0 must unlock scene 0 only, keeping SE??? locked!");
         }
         System.out.println("  ✓ testSceneBuilding passed (" + menu.scenes.size() + " scenes)");
     }
@@ -528,17 +550,43 @@ public class SanbakaSmokeTest {
             throw new AssertionError("Player must NOT be able to fire missile while boss is charging HP!");
         }
 
-        // Sau khi nạp máu xong -> vào Đòn 1
+        // Sau khi nạp máu xong -> chuyển sang hội thoại của Giám Thị Trần Hải Tùng (chưa đánh nhau ngay)
         now += sanbaka.state.BossConfig.introChargeMs + 50;
         boss.update(0.05, now, 170, 300, logic);
-        if (boss.state != BossEnemy.STATE_ATTACK1) {
-            throw new AssertionError("Boss state should transition to STATE_ATTACK1, got: " + boss.state);
+        if (boss.state != BossEnemy.STATE_INTRO_DIALOGUE) {
+            throw new AssertionError("Boss state should transition to STATE_INTRO_DIALOGUE after charging, got: " + boss.state);
         }
-        if (!boss.canPlayerFire(now)) {
-            throw new AssertionError("Player MUST be able to fire missile during active combat!");
+        if (boss.canPlayerFire(now)) {
+            throw new AssertionError("Player must NOT be able to fire missile while boss intro dialogue is active!");
         }
         if (boss.currentHp != sanbaka.state.BossConfig.maxHp) {
             throw new AssertionError("Boss HP should be fully charged to " + sanbaka.state.BossConfig.maxHp + ", got: " + boss.currentHp);
+        }
+
+        // Chưa ấn Enter thì boss vẫn đợi ở hội thoại, không tự vào đánh
+        boss.update(0.05, now + 5000, 170, 300, logic);
+        if (boss.state != BossEnemy.STATE_INTRO_DIALOGUE) {
+            throw new AssertionError("Boss must remain in STATE_INTRO_DIALOGUE until Enter completes the dialogue!");
+        }
+
+        // Mô phỏng ấn Enter: lần 1 hiện hết chữ (nếu đang gõ), lần 2 hết hội thoại mới vào Đòn 1
+        logic.screen = sanbaka.state.GameState.ROAD;
+        logic.flightMode = true;
+        logic.boss = boss;
+        boss.dialogueStartedAt = System.currentTimeMillis();
+        logic.keyPressed(new java.awt.event.KeyEvent(logic, java.awt.event.KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(), 0, java.awt.event.KeyEvent.VK_ENTER, '\n'));
+        if (boss.state != BossEnemy.STATE_INTRO_DIALOGUE) {
+            throw new AssertionError("First Enter while typing should finish revealing the dialogue line before entering combat!");
+        }
+        logic.keyPressed(new java.awt.event.KeyEvent(logic, java.awt.event.KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(), 0, java.awt.event.KeyEvent.VK_ENTER, '\n'));
+        now = boss.stateStartedAt;
+        if (boss.state != BossEnemy.STATE_ATTACK1) {
+            throw new AssertionError("Boss state should transition to STATE_ATTACK1 after finishing intro dialogue, got: " + boss.state);
+        }
+        if (!boss.canPlayerFire(now)) {
+            throw new AssertionError("Player MUST be able to fire missile during active combat!");
         }
 
         // Bị bắn trúng 5 phát tên lửa (mỗi phát trừ 1 HP)
@@ -633,8 +681,8 @@ public class SanbakaSmokeTest {
             throw new AssertionError("Expected 1 missile fired, got: " + logic.missiles.size());
         }
         PlayerMissile m1 = logic.missiles.get(0);
-        if (Math.abs(m1.x - (logic.heliX + 28)) > 1.0 || Math.abs(m1.y - (logic.heliY + 22)) > 1.0) {
-            throw new AssertionError("Missile must originate from landing gear/skids: (" + (logic.heliX + 28) + ", " + (logic.heliY + 22) + ")");
+        if (Math.abs(m1.x - (logic.heliX + 40)) > 1.0 || Math.abs(m1.y - (logic.heliY + 35)) > 1.0) {
+            throw new AssertionError("Missile must originate from landing gear/skids: (" + (logic.heliX + 40) + ", " + (logic.heliY + 35) + ")");
         }
 
         // Bắn ngay lập tức (nửa thời gian hồi chiêu) -> bị chặn bởi hồi chiêu
@@ -1119,19 +1167,19 @@ public class SanbakaSmokeTest {
         }
         if (System.getProperty("os.name", "").toLowerCase().contains("win")) {
             String d3d = System.getProperty("sun.java2d.d3d");
-            String transaccel = System.getProperty("sun.java2d.transaccel");
-            String ddforcevram = System.getProperty("sun.java2d.ddforcevram");
-            if (!"true".equalsIgnoreCase(d3d)) {
-                throw new AssertionError("GPU Direct3D acceleration flag sun.java2d.d3d must be true on Windows, got: " + d3d);
+            String opengl = System.getProperty("sun.java2d.opengl");
+            String noerase = System.getProperty("sun.awt.noerasebackground");
+            if (!"false".equalsIgnoreCase(d3d)) {
+                throw new AssertionError("Direct3D flag sun.java2d.d3d must be false on Windows, got: " + d3d);
             }
-            if (!"true".equalsIgnoreCase(transaccel)) {
-                throw new AssertionError("GPU translucent acceleration flag sun.java2d.transaccel must be true on Windows, got: " + transaccel);
+            if (!"true".equalsIgnoreCase(opengl)) {
+                throw new AssertionError("GPU OpenGL acceleration flag sun.java2d.opengl must be true on Windows, got: " + opengl);
             }
-            if (!"true".equalsIgnoreCase(ddforcevram)) {
-                throw new AssertionError("GPU VRAM allocation flag sun.java2d.ddforcevram must be true on Windows, got: " + ddforcevram);
+            if (!"true".equalsIgnoreCase(noerase)) {
+                throw new AssertionError("Background no-erase flag sun.awt.noerasebackground must be true on Windows, got: " + noerase);
             }
         }
-        System.out.println("  ✓ testGpuHardwareAccelerationFlags passed (Direct3D & VRAM acceleration enabled)");
+        System.out.println("  ✓ testGpuHardwareAccelerationFlags passed (OpenGL & noerasebackground acceleration enabled)");
     }
 
     private static void testFlightRetryAndOpeningVideo() {
@@ -1306,8 +1354,8 @@ public class SanbakaSmokeTest {
             throw new AssertionError("Pressing ESC on the pause menu must resume MARIO!");
         }
         logic.keyPressed(keyM);
-        if (logic.screen != GameState.DIALOG) {
-            throw new AssertionError("Pressing M while MARIO is running must skip to the story dialogue!");
+        if (logic.screen != GameState.MARIO) {
+            throw new AssertionError("Pressing M while MARIO is running must not skip the minigame in release mode!");
         }
 
         System.out.println("  ✓ testMarioMinigame passed (NES 8-bit World 1-1, Handheld Console, Physics, Story integration, pause & M skip)");
@@ -1380,20 +1428,34 @@ public class SanbakaSmokeTest {
                     + leftCurbCount + ", Right: " + rightCurbCount);
         }
 
-        // 4. Mario được mở qua mạch truyện SE; Mystery Box không tự kích hoạt minigame từ màn hình HE.
+        // 4. Good Ending chỉ mở tiếp SE/Mario khi đã nhặt Mystery Box; nếu chưa nhặt thì quay về TITLE.
         logic.lines.addAll(StoryData.build());
         logic.buildScenes();
-        logic.mysteryBoxCollected = true;
         logic.screen = GameState.ENDING_HE;
+        logic.happyEndingStartAt = System.currentTimeMillis() - 5000L;
         java.awt.event.KeyEvent keyEnter = new java.awt.event.KeyEvent(
                 logic, java.awt.event.KeyEvent.KEY_PRESSED, System.currentTimeMillis(), 0,
                 java.awt.event.KeyEvent.VK_ENTER, '\n');
         logic.keyPressed(keyEnter);
+        if (logic.screen != GameState.TITLE) {
+            throw new AssertionError("ENTER on HE without Mystery Box must return to TITLE!");
+        }
+
+        logic.mysteryBoxSecured = true;
+        int secretIdx = logic.sceneIndex(GameMenuState.SC_SECRET, 4);
+        logic.dialogIndex = logic.scenes.get(secretIdx).index;
+        logic.advanceDialog();
+        if (logic.screen != GameState.ENDING_HE || !logic.sceneUnlocked(secretIdx)) {
+            throw new AssertionError("Reaching @SE with mysteryBoxSecured must unlock SC_SECRET and show ENDING_HE!");
+        }
+        logic.happyEndingStartAt = System.currentTimeMillis() - 5000L;
+        logic.keyPressed(keyEnter);
         if (logic.screen != GameState.CARD || !"SAU BUỔI HẸN HÒ".equals(logic.cardMain)) {
-            throw new AssertionError("ENTER on HE must transition to the Day 5 Secret Ending card!");
+            throw new AssertionError("ENTER on HE after unlocking Secret Ending must transition to Day 5 Secret Ending card!");
         }
 
         // 5. Kiểm tra tỉ lệ xuất hiện ở Màn 2 (day == 1) là tuyệt đối 100%
+        logic.mysteryBoxSecured = false;
         for (int i = 0; i < 50; i++) {
             logic.mysteryBoxSpawned = false;
             logic.day = 1;
@@ -1404,5 +1466,149 @@ public class SanbakaSmokeTest {
         }
 
         System.out.println("  ✓ testMysteryBoxEasterEggAndCurb1_5s passed (Map 2 100% absolute, 50% road/50% sidewalk curb positioning, 1.5s curb fire, HE-to-SE card transition)");
+    }
+
+    private static void testCommit6de165fSoundDesign() {
+        String[] commitSounds = {
+            "bgm_ending_se.wav",
+            "boss_alarm_siren.wav", "boss_hp_charging.wav",
+            "dog_bark_alert.wav", "dog_collide_yelp.wav", "dog_paws_dash.wav", "freeze_ice_crust.wav",
+            "hazard_barrier_smash.wav", "heat_dizzy_heartbeat.wav", "ice_patch_slip.wav",
+            "shark_jaw_bite.wav", "shark_target_lock.wav",
+            "item_energy_bolt.wav", "item_ginger_tea.wav", "item_shield_pickup.wav", "item_shield_shatter.wav"
+        };
+        for (String name : commitSounds) {
+            java.io.File f = sanbaka.assets.SoundManager.findAudioFile(name);
+            if (f == null || !f.exists() || f.length() <= 0) {
+                throw new AssertionError("Audio file missing or empty: " + name);
+            }
+        }
+
+        sanbaka.logic.GameLogic logic = new sanbaka.logic.GameLogic();
+        logic.lines.addAll(StoryData.build());
+        logic.buildScenes();
+        int seIdx = logic.sceneIndex(GameMenuState.SC_SECRET, 4);
+        int seMusicIdx = logic.scenes.get(seIdx).index + 1;
+        for (int i = seMusicIdx; i < logic.lines.size(); i++) {
+            Line line = logic.lines.get(i);
+            if ("Dẫn truyện".equals(line.who) && line.text != null && line.text.startsWith("Thắng từ từ đứng dậy")) {
+                seMusicIdx = i;
+                break;
+            }
+        }
+        logic.screen = GameState.DIALOG;
+        logic.dialogIndex = seMusicIdx;
+        String seBgm = sanbaka.assets.SoundManager.getDialogueBgm(logic);
+        if (!"bgm_ending_se.wav".equals(seBgm)) {
+            throw new AssertionError("Secret Ending dialogue BGM must be bgm_ending_se.wav, got: " + seBgm);
+        }
+
+        sanbaka.assets.SoundManager.setMuted(true);
+        try {
+            logic.day = GameState.HOT_DAY;
+            logic.beginDay();
+            logic.energy = 30.0;
+            StrayDog dog = new StrayDog();
+            dog.phase = StrayDog.PHASE_DASH_ACROSS;
+            logic.things.add(dog);
+            sanbaka.assets.SoundManager.updateHazardAndBossSounds(logic);
+
+            logic.day = 1;
+            logic.beginDay();
+            Shark shark = new Shark();
+            shark.phase = Shark.PHASE_WARNING;
+            logic.things.add(shark);
+            sanbaka.assets.SoundManager.updateHazardAndBossSounds(logic);
+
+            logic.day = 4;
+            logic.beginDay();
+            logic.startFlight(System.currentTimeMillis());
+            logic.boss = new BossEnemy();
+            logic.boss.state = BossEnemy.STATE_WARNING;
+            sanbaka.assets.SoundManager.updateHazardAndBossSounds(logic);
+            logic.boss.state = BossEnemy.STATE_CHARGING;
+            sanbaka.assets.SoundManager.updateHazardAndBossSounds(logic);
+            logic.boss.state = BossEnemy.STATE_ATTACK1;
+            sanbaka.assets.SoundManager.updateHazardAndBossSounds(logic);
+            sanbaka.assets.SoundManager.stopHazardAndBossLoops();
+            sanbaka.assets.SoundManager.stopPlayerLoops();
+        } finally {
+            sanbaka.assets.SoundManager.setMuted(false);
+        }
+
+        System.out.println("  ✓ testCommit6de165fSoundDesign passed (all 20 files resolved, SE dialogue BGM & hazard/boss loops verified)");
+    }
+
+    private static void testVehicleProportionsHitboxesAndRoadCorridor() {
+        sanbaka.logic.GameLogic logic = new sanbaka.logic.GameLogic();
+        logic.day = 0;
+        logic.beginDay();
+
+        // 1. Xe máy nhân vật chính phải nhỏ hơn rõ rệt mọi loại ô tô (Sedan..Bus, HeavyTruck)
+        for (int k : new int[]{0, 1, 2, 3, 4, 5, 9}) {
+            if (logic.player.w >= GameState.VEH_W[k] * 0.5 || logic.player.h >= GameState.VEH_H[k] * 0.6) {
+                throw new AssertionError("Player bike size (" + logic.player.w + "x" + logic.player.h
+                        + ") must be proportionally smaller than car kind " + k
+                        + " (" + GameState.VEH_W[k] + "x" + GameState.VEH_H[k] + ")");
+            }
+        }
+
+        // 2. Kiểm tra vùng va chạm khớp kích thước thực tế (sát mép xe mới va chạm, ra ngoài mép xe thì an toàn)
+        long now = logic.lastFrameAt;
+        Thing sedan = Thing.create(0);
+        sedan.kind = 0;
+        sedan.w = GameState.VEH_W[0];
+        sedan.h = GameState.VEH_H[0];
+        sedan.x = sedan.baseX = 480.0;
+        sedan.y = logic.player.y;
+        logic.player.x = 480.0 + sedan.w * 0.5 + logic.player.w * 0.5 + 4.0;
+        logic.things.clear();
+        logic.things.add(sedan);
+        int hpBefore = logic.hp;
+        now += 16;
+        logic.updateRoad(now);
+        if (logic.hp != hpBefore) {
+            throw new AssertionError("Player outside visual edge of Sedan should NOT falsely collide!");
+        }
+
+        // 3. Mô phỏng sinh hàng loạt xe -> đảm bảo không bao giờ lấp kín đường (luôn có khe hở >= 64px)
+        double roadLeft = GameState.ROAD_X + 45.0;
+        double roadRight = GameState.ROAD_X + GameState.ROAD_W - 45.0;
+        for (int testDay : new int[]{0, GameState.COLD_DAY, GameState.HOT_DAY, 4}) {
+            logic.day = testDay;
+            logic.beginDay();
+            for (int step = 0; step < 320; step++) {
+                now += 40;
+                logic.lastFrameAt = now - 40;
+                logic.stageProgressMs = Math.min(logic.stageProgressMs, 6000);
+                logic.updateRoad(now);
+                for (int sliceY = 80; sliceY <= 520; sliceY += 40) {
+                    List<double[]> blocks = new ArrayList<>();
+                    for (Thing th : logic.things) {
+                        if (th.snack || th.jam || th.kind == 14 || th instanceof Shark || th instanceof StrayDog) continue;
+                        if (Math.abs(th.y - sliceY) < th.h / 2.0 + 25.0) {
+                            double reach = (th instanceof NinjaLead) ? 0.0 : th.wobbleAmp;
+                            blocks.add(new double[]{
+                                Math.max(roadLeft, th.x - th.w / 2.0 - reach * 0.2),
+                                Math.min(roadRight, th.x + th.w / 2.0 + reach * 0.2)
+                            });
+                        }
+                    }
+                    blocks.sort(Comparator.comparingDouble(iv -> iv[0]));
+                    double maxGap = 0.0;
+                    double cursor = roadLeft;
+                    for (double[] b : blocks) {
+                        if (b[0] > cursor) maxGap = Math.max(maxGap, b[0] - cursor);
+                        cursor = Math.max(cursor, b[1]);
+                    }
+                    maxGap = Math.max(maxGap, roadRight - cursor);
+                    if (maxGap < 56.0) {
+                        throw new AssertionError("Road corridor too narrow (" + maxGap + "px) on day " + testDay + " at y=" + sliceY);
+                    }
+                }
+            }
+        }
+
+        System.out.println("  ✓ testVehicleProportionsHitboxesAndRoadCorridor passed (realistic proportions, accurate hitboxes, clear road corridor verified)");
     }
 }

@@ -130,7 +130,14 @@ public class FloatingTextManager {
             if (in != null) return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (Exception ignored) {}
 
-        // 2. Thử đọc từ file hệ thống (thư mục hiện tại hoặc các thư mục cha)
+        // 2. Thử đọc từ thư mục gốc ứng dụng hoặc thư mục hiện tại / cha
+        java.io.File appFile = sanbaka.assets.AppPaths.findFirstExistingFile(
+                "floating_texts.json", "assets/floating_texts.json");
+        if (appFile != null) {
+            try {
+                return Files.readString(appFile.toPath(), StandardCharsets.UTF_8);
+            } catch (Exception ignored) {}
+        }
         Path cwd = Paths.get("").toAbsolutePath();
         for (Path dir = cwd; dir != null; dir = dir.getParent()) {
             Path file1 = dir.resolve("floating_texts.json");

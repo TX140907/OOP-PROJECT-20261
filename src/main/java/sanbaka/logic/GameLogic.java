@@ -15,6 +15,9 @@ public class GameLogic extends GameStory {
         sanbaka.assets.SoundManager.stopWindSound();
         sanbaka.assets.SoundManager.stopStreetSound();
         sanbaka.assets.SoundManager.stopHelicopterSound();
+        sanbaka.assets.SoundManager.stopPlayerLoops();
+        sanbaka.assets.SoundManager.stopHazardAndBossLoops();
+        sanbaka.assets.SoundManager.preloadStageAudio(day);
         screen = ROAD;
         stageStarted = System.currentTimeMillis();
         lastSpawn = stageStarted;
@@ -67,8 +70,12 @@ public class GameLogic extends GameStory {
         warmUntil = 0;
         mysteryBoxSpawned = false;
         mysteryBoxSpawnedThisStage = false;
+        if (day == 1 || day == HOT_DAY) {
+            // Hộp đã nhặt là vĩnh viễn; lượt chơi mới không kế thừa trạng thái nhặt trong lượt cũ.
+            mysteryBoxCollected = false;
+        }
         if (day == 1) {
-            map2MysteryBoxRolled = !mysteryBoxSecured; // Xuất hiện lại cho tới khi hoàn thành Ngày 4 an toàn
+            map2MysteryBoxRolled = !mysteryBoxSecured;
         }
         floatingTextManager.clear();
         beCause = "";
@@ -114,10 +121,12 @@ public class GameLogic extends GameStory {
         long now = System.currentTimeMillis();
         if (screen != prevScreen) {
             if (screen == ENDING_HE) {
+                happyEndingStartAt = now;
                 startConfetti(now);
                 won = true;
                 saveProgress();
             } else if (screen == ENDING_SE) {
+                secretEndingStartAt = now;
                 startConfetti(now);
             }
             prevScreen = screen;
@@ -125,36 +134,28 @@ public class GameLogic extends GameStory {
         sanbaka.assets.SoundManager.updateBgm(this);
 
         // Phát tiếng beep gõ chữ (Undertale style) khi đang hiện lời thoại
-        if ((screen == DIALOG || screen == ROOM) && isDialogTyping()) {
+        if (screen == SCENES && secretHintDialog) {
+            lastBeepCharCount = updateDialogueBeep(now, typedDialogStartedAt,
+                    SECRET_HINT_DIALOG_TEXT, lastBeepCharCount);
+        } else if ((screen == DIALOG || screen == ROOM) && isDialogTyping()) {
             if (dialogIndex >= 0 && dialogIndex < lines.size()) {
                 Line currentLine = lines.get(dialogIndex);
-                long elapsedTyping = Math.max(0, now - typedDialogStartedAt);
-                int count = Math.min(currentLine.text.length(), (int) (elapsedTyping * TYPEWRITER_CHARS_PER_SECOND / 1000));
-                if (count > lastBeepCharCount) {
-                    for (int i = Math.max(0, lastBeepCharCount); i < count; i++) {
-                        char ch = currentLine.text.charAt(i);
-                        if (!Character.isWhitespace(ch) && (i % 2 == 0)) {
-                            sanbaka.assets.SoundManager.playDialogueBeep();
-                            break;
-                        }
-                    }
-                    lastBeepCharCount = count;
-                }
+                lastBeepCharCount = updateDialogueBeep(now, typedDialogStartedAt, currentLine.text, lastBeepCharCount);
             }
         } else if (screen == MARIO && marioIntroMode && marioIntroDialogueMode) {
-            String fullText = "Trò gì đây... Hình như là Mario!";
-            long elapsedTyping = Math.max(0, now - marioIntroDialogueStartedAt);
-            int count = Math.min(fullText.length(), (int) (elapsedTyping * TYPEWRITER_CHARS_PER_SECOND / 1000));
-            if (count > lastBeepCharCount) {
-                for (int i = Math.max(0, lastBeepCharCount); i < count; i++) {
-                    char ch = fullText.charAt(i);
-                    if (!Character.isWhitespace(ch) && (i % 2 == 0)) {
-                        sanbaka.assets.SoundManager.playDialogueBeep();
-                        break;
-                    }
-                }
-                lastBeepCharCount = count;
+            lastBeepCharCount = updateDialogueBeep(now, marioIntroDialogueStartedAt, "Trò gì đây... Hình như là Mario!", lastBeepCharCount);
+        } else if (screen == MARIO && marioStoryMode && isDialogTyping()) {
+            if (dialogIndex >= 0 && dialogIndex < lines.size()) {
+                Line currentLine = lines.get(dialogIndex);
+                lastBeepCharCount = updateDialogueBeep(now, typedDialogStartedAt, currentLine.text, lastBeepCharCount);
             }
+        } else if (screen == ROAD && isBossIntroDialogueActive()) {
+            if (boss.dialogueStartedAt == 0) boss.dialogueStartedAt = now;
+            boss.dialogueBeepCharCount = updateDialogueBeep(now, boss.dialogueStartedAt, BossEnemy.INTRO_DIALOGUE_TEXT, boss.dialogueBeepCharCount);
+        }
+        if (screen == AIR && !airRevealSoundPlayed && now - airSceneStarted >= 100) {
+            sanbaka.assets.SoundManager.playSfx("helicopter.wav", 0.35f);
+            airRevealSoundPlayed = true;
         }
         if (screen == AIR && now - airSceneStarted >= 3500) {
             screen = DIALOG;
@@ -185,8 +186,9 @@ public class GameLogic extends GameStory {
                 startFade(FADE_JAM, now);
             }
             else if (elapsed >= getStageDurationMs()) {
-                if (day == HOT_DAY && mysteryBoxCollected && !mysteryBoxSecured) {
+                if ((day == 1 || day == HOT_DAY) && mysteryBoxCollected && !mysteryBoxSecured) {
                     mysteryBoxSecured = true;
+                    sceneUnlockVersion++;
                     saveProgress();
                 }
                 sanbaka.assets.SoundManager.stopWindSound();
@@ -222,7 +224,8 @@ public class GameLogic extends GameStory {
             needsRepaint = true;
         } else {
             long fadeIn = now - fadeInStart;
-            if (videoFrameDirty || menuTransitionTo >= 0 || isDialogTyping() || (fadeIn >= 0 && fadeIn < 700)) {
+            if (videoFrameDirty || menuTransitionTo >= 0 || isDialogTyping()
+                    || (screen == SCENES && secretHintDialog) || (fadeIn >= 0 && fadeIn < 700)) {
                 needsRepaint = true;
                 videoFrameDirty = false;
             }
@@ -299,6 +302,7 @@ public class GameLogic extends GameStory {
                     if (rng.nextInt(100) < 45) {
                         frozenUntil = now + 2700;
                         floatingTextManager.spawn(player.x + 28, player.y - 12, "freeze", false);
+                        sanbaka.assets.SoundManager.playSfx("freeze_ice_crust.wav", 0.70f);
                     }
                 } else {
                     floatingTextManager.spawn(player.x + 28, player.y - 12, "ginger_tea", true);
@@ -445,8 +449,10 @@ public class GameLogic extends GameStory {
 
         boolean canSpawn = jamDay ? t < jamT0 - 3.0 : dur - t > 5.5;
         long spawnInterval = day == 1
-                ? (long) ((820 - day * 35) * 100.0 / 162.0)
-                : (long) ((820 - day * 35) * 100.0 / 148.0);
+                ? (long) ((820 - day * 35) * 100.0 / 202.0)
+                : day == COLD_DAY
+                ? (long) ((820 - day * 35) * 100.0 * 167.0 / (148.0 * 216.0))
+                : (long) ((820 - day * 35) * 100.0 / 178.0);
         if (day == HOT_DAY) spawnInterval = (long) (spawnInterval / 1.25);
         if (canSpawn && now - lastSpawn > spawnInterval) {
             lastSpawn = now;
@@ -477,8 +483,7 @@ public class GameLogic extends GameStory {
             lastDogSpawn = now + rng.nextInt(640);
             trySpawnStrayDog(now);
         }
-        // Xuất hiện lại ở Màn 2/Màn 4 sau mỗi lượt chưa lấy được; chỉ ngừng
-        // sau khi người chơi đã nhặt và hoàn thành an toàn Ngày 4.
+        // Mystery Box chỉ xuất hiện trên Ngày 2 hoặc Ngày 4, và biến mất vĩnh viễn ngay khi được nhặt.
         if (canSpawn && !mysteryBoxSecured && !mysteryBoxSpawnedThisStage && t >= 7.5 && dur - t > 7.0) {
             boolean shouldSpawn = (day == 1 && map2MysteryBoxRolled) || (day == HOT_DAY);
             if (shouldSpawn) {
@@ -507,7 +512,10 @@ public class GameLogic extends GameStory {
                 if (jamDay && !jamStopSoundPlayed && o.y + o.h / 2 >= 0) {
                     jamStopSoundPlayed = true;
                     sanbaka.assets.SoundManager.stopBgm();
-                    sanbaka.assets.SoundManager.playSfx("stop_sound.wav", 0.90f);
+                    sanbaka.assets.SoundManager.playSfx(
+                        sanbaka.assets.SoundManager.hasAudio("bike_brake_skid.wav") ? "bike_brake_skid.wav" : "stop_sound.wav",
+                        0.90f
+                    );
                 }
             } else if (o instanceof Shark shark) {
                 if (shark.phase == Shark.PHASE_FIN_APPROACH) {
@@ -524,7 +532,11 @@ public class GameLogic extends GameStory {
                 } else if (shark.readyToLockWarning(now)) {
                     lockSharkWarningTarget(shark, scroll, now);
                 }
+                int prevSharkPhase = shark.phase;
                 shark.updateShark(dt, now);
+                if (prevSharkPhase != Shark.PHASE_CHOMP && shark.phase == Shark.PHASE_CHOMP) {
+                    sanbaka.assets.SoundManager.playSfxDebounced("shark_jaw_bite.wav", 0.72f, 200L);
+                }
             } else if (o instanceof StrayDog dog) {
                 dog.updateDog(dt, scroll, now, ROAD_X, ROAD_W, things, player.x, player.y, player.w, player.h);
             } else {
@@ -544,7 +556,13 @@ public class GameLogic extends GameStory {
                 double rel = scroll * (1 - o.fwd);
                 o.y += rel * dt;
                 if (o instanceof NinjaLead ninja) {
+                    int prevPhase = ninja.cutPhase;
                     ninja.updateMovement(dt, laneX(0), laneX(1), laneX(2));
+                    if (prevPhase == 0 && ninja.cutPhase == 1) {
+                        sanbaka.assets.SoundManager.playSfx("ninja_lead_blinker.wav", 0.65f);
+                    } else if (prevPhase == 1 && ninja.cutPhase == 2) {
+                        sanbaka.assets.SoundManager.playSfx("ninja_lead_cut_in.wav", 0.65f);
+                    }
                 } else if (o.wobbleAmp > 0) {
                     double ph = o.wobblePhase + t * o.wobbleFreq * 2 * Math.PI;
                     o.x = o.baseX + o.wobbleAmp * Math.sin(ph);
@@ -573,19 +591,50 @@ public class GameLogic extends GameStory {
             }
             if (o instanceof StrayDog dog) {
                 if (dog.phase == StrayDog.PHASE_DASH_ACROSS && !dog.hit
-                        && Math.abs(dog.x - player.x) < dog.w / 2 + 12
-                        && Math.abs(dog.y - player.y) < dog.h / 2 + 12) {
+                        && Math.abs(dog.x - player.x) < dog.w * 0.46 + player.w * 0.48
+                        && Math.abs(dog.y - player.y) < dog.h * 0.45 + player.h * 0.36) {
                     dog.hit = true;
                     if (player.invulnerable <= now) {
-                        applyCollisionHit(20, dog.dir, 14, 18, 165, 0.42, 1200, 750, now, "dog_bark");
+                        if (applyCollisionHit(20, dog.dir, 14, 18, 165, 0.42, 1200, 750, now, "dog_bark")) {
+                            sanbaka.assets.SoundManager.playSfx("dog_collide_yelp.wav", 0.70f);
+                        }
                     }
                 }
                 if (dog.done || dog.y - dog.h / 2 > H + 30) iterator.remove();
                 continue;
             }
             if (!o.jam) {
-                double hw = (o.kind == 19) ? 36.0 : (o.snack ? 22 : ((o.kind == 11 || o.kind == 14) ? o.w / 2 : o.w / 2 + 9));
-                double hh = (o.kind == 19) ? 36.0 : (o.snack ? 28 : ((o.kind == 11 || o.kind == 14) ? o.h / 2 : o.h / 2 + 6));
+                if (!o.horned && !o.snack && o.y > -20 && o.y < player.y + 40) {
+                    if (o instanceof HeavyTruck
+                            && Math.abs(o.x - player.x) < (o.w / 2 + 52)
+                            && Math.abs(o.y - player.y) < (o.h / 2 + 120)) {
+                        o.horned = true;
+                        sanbaka.assets.SoundManager.playSfxDebounced("horn_heavy_truck.wav", 0.55f, 1200L);
+                    } else if (o instanceof RoadCar
+                            && Math.abs(o.x - player.x) < (o.w / 2 + 44)
+                            && Math.abs(o.y - player.y) < (o.h / 2 + 95)) {
+                        o.horned = true;
+                        sanbaka.assets.SoundManager.playSfxDebounced("horn_car_beep.wav", 0.50f, 900L);
+                    }
+                }
+                double pHalfW = player.w * 0.48;
+                double pHalfH = player.h * 0.42;
+                double hw;
+                double hh;
+                if (o.kind == 19) {
+                    hw = 36.0;
+                    hh = 36.0;
+                } else if (o.snack) {
+                    hw = o.w * 0.5 + Math.max(8.0, pHalfW * 0.8);
+                    hh = o.h * 0.5 + Math.max(10.0, pHalfH * 0.65);
+                } else if (o.kind == 11 || o.kind == 14) {
+                    hw = o.w * 0.46 + 4.0;
+                    hh = o.h * 0.44 + 6.0;
+                } else {
+                    double oWidthFactor = (o.kind <= 5) ? 0.45 : (o.kind == 6 || o.kind == 12) ? 0.44 : 0.46;
+                    hw = o.w * oWidthFactor + pHalfW;
+                    hh = o.h * 0.46 + pHalfH;
+                }
                 if (Math.abs(o.x - player.x) < hw && Math.abs(o.y - player.y) < hh) {
                     if (o.snack) {
                         if (o.kind == 16) {
@@ -595,6 +644,7 @@ public class GameLogic extends GameStory {
                             hp = Math.min(flightMode ? FLIGHT_START_HP : 100, hp + 15);
                             score += 60;
                             floatingTextManager.spawn(player.x + 28, player.y - 12, "ginger_tea", true);
+                            sanbaka.assets.SoundManager.playSfx("item_ginger_tea.wav", 0.70f);
                             iterator.remove();
                             continue;
                         } else if (o.kind == 17) {
@@ -602,6 +652,7 @@ public class GameLogic extends GameStory {
                             shieldActive = true;
                             score += 60;
                             floatingTextManager.spawn(player.x + 28, player.y - 12, "shield_pickup", true);
+                            sanbaka.assets.SoundManager.playSfx("item_shield_pickup.wav", 0.70f);
                             iterator.remove();
                             continue;
                         } else if (o.kind == 19) {
@@ -616,6 +667,7 @@ public class GameLogic extends GameStory {
                             hp = Math.min(flightMode ? FLIGHT_START_HP : 100, hp + BOLT_HP);
                             score += 50;
                             floatingTextManager.spawn(player.x + 28, player.y - 12, "energy_bolt", true);
+                            sanbaka.assets.SoundManager.playSfx("item_energy_bolt.wav", 0.65f);
                             iterator.remove();
                             continue;
                         }
@@ -631,6 +683,7 @@ public class GameLogic extends GameStory {
                                 playerVx = (rng.nextBoolean() ? 1 : -1) * PLAYER_SPEED * 0.90;
                             }
                             floatingTextManager.spawnDebounced(player.x + 28, player.y - 12, "ice_slip", false, 800);
+                            sanbaka.assets.SoundManager.playSfxDebounced("ice_patch_slip.wav", 0.65f, 400L);
                             continue;
                         }
                         if (player.invulnerable <= now) {
@@ -640,15 +693,25 @@ public class GameLogic extends GameStory {
                                 applyCollisionHit(8, pushDir, 8, 10, 105, 0.55, 850, 550, now, "pothole");
                             } else if (o.kind == 9) {
                                 // Xe tải hạng nặng: 30 HP, đẩy lùi mạnh + làm chậm ngắn 1500ms (tốc độ còn 35%)
-                                applyCollisionHit(30, pushDir, 18, 26, 230, 0.35, 1500, 800, now, "collision");
+                                if (applyCollisionHit(30, pushDir, 18, 26, 230, 0.35, 1500, 800, now, "collision")) {
+                                    sanbaka.assets.SoundManager.playSfx("crash_heavy_truck.wav", 0.75f);
+                                }
                                 o.y -= 14;
                             } else if (o.kind == 6 || o.kind == 12) {
                                 // Xe máy NPC / Ninja Lead: 20 HP, đẩy lùi + làm chậm ngắn 1200ms
-                                applyCollisionHit(20, pushDir, 14, 18, 165, 0.42, 1200, 750, now, "collision");
+                                if (applyCollisionHit(20, pushDir, 14, 18, 165, 0.42, 1200, 750, now, "collision")) {
+                                    sanbaka.assets.SoundManager.playSfx("crash_motorcycle.wav", 0.75f);
+                                }
                                 o.y -= 12;
                             } else {
                                 // Ô tô, xe buýt, thuyền, rào chắn: 24 HP, đẩy lùi + làm chậm ngắn 1350ms (tốc độ còn 38%)
-                                applyCollisionHit(24, pushDir, 15, 22, 195, 0.38, 1350, 780, now, "collision");
+                                if (applyCollisionHit(24, pushDir, 15, 22, 195, 0.38, 1350, 780, now, "collision")) {
+                                    if (o.kind == 10) {
+                                        sanbaka.assets.SoundManager.playSfx("hazard_barrier_smash.wav", 0.75f);
+                                    } else if (o.kind != 8) {
+                                        sanbaka.assets.SoundManager.playSfx("crash_car_normal.wav", 0.75f);
+                                    }
+                                }
                                 if (o.kind != 10) o.y -= 14;
                             }
                         }
@@ -659,19 +722,20 @@ public class GameLogic extends GameStory {
         }
     }
 
-    private void applyCollisionHit(int dmg, double pushDirX, double pushX, double pushY,
+    private boolean applyCollisionHit(int dmg, double pushDirX, double pushX, double pushY,
             double kbVy, double slowFactor, long slowDurationMs, long invulnMs, long now) {
-        applyCollisionHit(dmg, pushDirX, pushX, pushY, kbVy, slowFactor, slowDurationMs, invulnMs, now, "collision");
+        return applyCollisionHit(dmg, pushDirX, pushX, pushY, kbVy, slowFactor, slowDurationMs, invulnMs, now, "collision");
     }
 
-    private void applyCollisionHit(int dmg, double pushDirX, double pushX, double pushY,
+    private boolean applyCollisionHit(int dmg, double pushDirX, double pushX, double pushY,
             double kbVy, double slowFactor, long slowDurationMs, long invulnMs, long now, String subcategory) {
         if (shieldActive) {
             shieldActive = false;
             player.invulnerable = now + 650;
             lastHitAt = now;
             floatingTextManager.spawn(player.x + 28, player.y - 12, "shield_block", true);
-            return;
+            sanbaka.assets.SoundManager.playSfx("item_shield_shatter.wav", 0.75f);
+            return false;
         }
         hp -= dmg;
         player.invulnerable = now + invulnMs;
@@ -685,6 +749,7 @@ public class GameLogic extends GameStory {
         if (subcategory != null && !subcategory.isEmpty()) {
             floatingTextManager.spawn(player.x + 28, player.y - 12, subcategory, false);
         }
+        return true;
     }
 
     private void lockSharkWarningTarget(Shark shark, double scroll, long now) {
@@ -765,6 +830,50 @@ public class GameLogic extends GameStory {
             }
         }
         if (!t.snack && blockedLanes == 0b111) return false;
+        if (!t.snack && t.kind != 14 && !hasPassableCorridor(t)) return false;
+        return true;
+    }
+
+    private boolean hasPassableCorridor(Thing candidate) {
+        double roadLeft = ROAD_X + 45.0;
+        double roadRight = ROAD_X + ROAD_W - 45.0;
+        double minCorridor = Math.max(58.0, player.w + 30.0);
+        double candReach = (candidate instanceof NinjaLead) ? 0.0 : candidate.wobbleAmp;
+        double candLeft = Math.max(roadLeft, candidate.baseX - candReach - candidate.w / 2.0);
+        double candRight = Math.min(roadRight, candidate.baseX + candReach + candidate.w / 2.0);
+        double speedFactor = Math.max(0.1, 1.0 - candidate.fwd);
+        double[] checkS = {
+            0.0,
+            Math.max(0.0, (220.0 - candidate.y) / speedFactor),
+            Math.max(0.0, (470.0 - candidate.y) / speedFactor)
+        };
+        for (double s : checkS) {
+            double candY = candidate.y + (1.0 - candidate.fwd) * s;
+            java.util.List<double[]> intervals = new java.util.ArrayList<>();
+            intervals.add(new double[]{candLeft, candRight});
+            for (Thing o : things) {
+                if (o.snack || o.kind == 14 || o instanceof Shark || o instanceof StrayDog) continue;
+                double oY = o.y + (1.0 - o.fwd) * s;
+                if (oY + o.h / 2.0 < -40 || oY - o.h / 2.0 > H + 40) continue;
+                if (Math.abs(oY - candY) < (o.h + candidate.h) / 2.0 + 44.0) {
+                    double oReach = (o instanceof NinjaLead) ? 0.0 : o.wobbleAmp;
+                    double b1 = Math.max(roadLeft, o.baseX - oReach - o.w / 2.0);
+                    double b2 = Math.min(roadRight, o.baseX + oReach + o.w / 2.0);
+                    if (b2 > b1) intervals.add(new double[]{b1, b2});
+                }
+            }
+            intervals.sort(Comparator.comparingDouble(iv -> iv[0]));
+            double maxGap = 0.0;
+            double cursor = roadLeft;
+            for (double[] iv : intervals) {
+                if (iv[0] > cursor) {
+                    maxGap = Math.max(maxGap, iv[0] - cursor);
+                }
+                cursor = Math.max(cursor, iv[1]);
+            }
+            maxGap = Math.max(maxGap, roadRight - cursor);
+            if (maxGap < minCorridor) return false;
+        }
         return true;
     }
 
@@ -808,6 +917,7 @@ public class GameLogic extends GameStory {
                 dog.phaseStartedAt = now;
                 things.add(dog);
                 floatingTextManager.spawnDebounced(player.x + 28, player.y - 12, "dog_bark", false, 2500);
+                sanbaka.assets.SoundManager.playSfxDebounced("dog_bark_alert.wav", 0.65f, 350L);
                 return true;
             }
         }
@@ -817,33 +927,37 @@ public class GameLogic extends GameStory {
     public boolean trySpawnVehicle() {
         int kind;
         if (day == 1) {
-            // Màn 2 (đường ngập): giữ tỉ lệ các xe/thuyền cũ, thêm cá mập (kind = 13) với tỉ lệ gần ngang xe
+            // Màn 2 (đường ngập): giữ nguyên mật độ ô tô và cá mập như ban đầu, tăng số thuyền gấp 2.25 lần (+50% rồi +50%)
             int activeSharks = 0;
             for (Thing o : things) {
                 if (o instanceof Shark) activeSharks++;
             }
-            int r = rng.nextInt(162);
-            if (r >= 100 && activeSharks < 2) {
+            int r = rng.nextInt(202);
+            if (r >= 140 && activeSharks < 2) {
                 kind = 13;
             } else {
-                int r2 = r < 100 ? r : rng.nextInt(100);
-                int baseKind = r2 < 28 ? 0 : r2 < 46 ? 1 : r2 < 58 ? 2 : r2 < 70 ? 3 : r2 < 80 ? 4 : r2 < 86 ? 5 : 0;
-                kind = rng.nextInt(100) < 32 ? 8 : baseKind;
+                int r2 = r < 140 ? r : rng.nextInt(140);
+                if (r2 < 72) {
+                    kind = 8;
+                } else {
+                    int c = (int) ((r2 - 72) * 100.0 / 68.0);
+                    kind = c < 28 ? 0 : c < 46 ? 1 : c < 58 ? 2 : c < 70 ? 3 : c < 80 ? 4 : c < 86 ? 5 : 0;
+                }
             }
         } else if (day == COLD_DAY) {
-            // Màn 3 (trời rét, đường trơn): xe máy có mật độ tăng gấp 1.5 lần
-            int r = rng.nextInt(167);
+            // Màn 3 (trời rét, đường trơn): giữ nguyên mật độ ô tô, tăng xe máy tương ứng
+            int r = rng.nextInt(216);
             kind = r < 28 ? 0 : r < 46 ? 1 : r < 58 ? 2 : r < 70 ? 3 : r < 80 ? 4 : r < 86 ? 5
-                    : r < 107 ? 6   // Xe máy thường (kind = 6): trọng số tăng 1.5 lần (14 -> 21)
-                    : r < 123 ? 9   // Xe tải (kind = 9)
-                    : r < 131 ? 10  // Rào chắn (kind = 10)
-                    : r < 149 ? 14  // Vũng băng (kind = 14)
-                    : 12;           // Ninja Lead (kind = 12): trọng số tăng 1.5 lần (12 -> 18)
+                    : r < 134 ? 6   // Xe máy thường (kind = 6): 48
+                    : r < 150 ? 9   // Xe tải (kind = 9): 16
+                    : r < 158 ? 10  // Rào chắn (kind = 10): 8
+                    : r < 176 ? 14  // Vũng băng (kind = 14): 18
+                    : 12;           // Ninja Lead (kind = 12): 40
         } else {
-            // Các màn đường bộ khác: giữ nguyên tỉ lệ 0..6 (tổng 100), thêm xe tải to (9), rào chắn (10), ổ gà (11), Ninja Lead (12)
-            int r = rng.nextInt(148);
-            kind = r < 28 ? 0 : r < 46 ? 1 : r < 58 ? 2 : r < 70 ? 3 : r < 80 ? 4 : r < 86 ? 5 : r < 100 ? 6
-                    : r < 118 ? 9 : r < 128 ? 10 : r < 138 ? 11 : 12;
+            // Các màn đường bộ khác: giữ nguyên trọng số ô tô/vật cản (124), tăng xe máy (6: 32, 12: 22 -> tổng 54)
+            int r = rng.nextInt(178);
+            kind = r < 28 ? 0 : r < 46 ? 1 : r < 58 ? 2 : r < 70 ? 3 : r < 80 ? 4 : r < 86 ? 5 : r < 118 ? 6
+                    : r < 136 ? 9 : r < 146 ? 10 : r < 156 ? 11 : 12;
         }
         for (int attempt = 0; attempt < 6; attempt++) {
             Thing t = Thing.create(kind);
@@ -914,12 +1028,18 @@ public class GameLogic extends GameStory {
                 int lane = rng.nextInt(3);
                 bx = laneX(lane);
                 amp = 0;
+            } else if (kind == 3 || kind == 4 || kind == 5) {
+                // Van / Truck / Bus cỡ lớn chạy gọn trong làn để không chiếm 2 làn chắn hết đường
+                int lane = rng.nextInt(3);
+                bx = laneX(lane) + (rng.nextDouble() - 0.5) * 14;
+                amp = 0;
             } else {
                 int pattern = rng.nextInt(100);
                 if (kind == 6 || pattern >= 72) bx = lo + rng.nextDouble() * (hi - lo);
-                else if (pattern < 30) bx = laneX(rng.nextInt(3));
-                else bx = dividerX(1 + rng.nextInt(2)) + (rng.nextDouble() - 0.5) * 16;
-                amp = rng.nextInt(100) < 35 ? 18 + rng.nextInt(22) : 0;
+                else if (pattern < 48) bx = laneX(rng.nextInt(3)) + (rng.nextDouble() - 0.5) * 14;
+                else bx = dividerX(1 + rng.nextInt(2)) + (rng.nextDouble() - 0.5) * 12;
+                amp = (kind == 6 && rng.nextInt(100) < 35) ? 16 + rng.nextInt(18)
+                        : (kind <= 2 && rng.nextInt(100) < 22) ? 10 + rng.nextInt(8) : 0;
                 bx = Math.max(lo + amp, Math.min(hi - amp, bx));
             }
             t.baseX = bx;
@@ -929,7 +1049,7 @@ public class GameLogic extends GameStory {
             t.wobblePhase = rng.nextDouble() * 6.28;
             if (clearToSpawn(t)) {
                 things.add(t);
-                if (day == COLD_DAY && t.kind != 6 && t.kind != 12 && rng.nextInt(100) < 36) {
+                if (day == COLD_DAY && t.kind != 6 && t.kind != 12 && rng.nextInt(100) < 70) {
                     trySpawnMotorcycle();
                 }
                 return true;
@@ -1144,6 +1264,7 @@ public class GameLogic extends GameStory {
         } else if (next == CARD_TO_AIR) {
             airSceneShown = true;
             airSceneStarted = now;
+            airRevealSoundPlayed = false;
             screen = AIR;
         } else {
             screen = DIALOG;
@@ -1175,24 +1296,25 @@ public class GameLogic extends GameStory {
         pops.clear();
         lastBurst = now;
         lastConfettiAt = now;
-        burst(40, H - 20, 130, 650, 1150, -62, 16);
-        burst(W - 40, H - 20, 130, 650, 1150, -118, 16);
+        burst(40, H - 20, 87, 650, 1150, -62, 16);
+        burst(W - 40, H - 20, 87, 650, 1150, -118, 16);
     }
 
     public void updateConfetti(long now) {
         double dt = Math.min((now - lastConfettiAt) / 1000.0, 0.05);
         lastConfettiAt = now;
-        if (now - lastBurst > 750) {
+        if (now - lastBurst > 1125) {
             lastBurst = now;
             double px = W * (0.15 + rng.nextDouble() * 0.7), py = H * (0.1 + rng.nextDouble() * 0.35);
-            burst(px, py, 70, 160, 460, 0, 180);
+            burst(px, py, 47, 160, 460, 0, 180);
             pops.add(new double[]{px, py, now});
             if (rng.nextInt(3) == 0) {
-                burst(40, H - 20, 60, 650, 1100, -62, 14);
-                burst(W - 40, H - 20, 60, 650, 1100, -118, 14);
+                burst(40, H - 20, 40, 650, 1100, -62, 14);
+                burst(W - 40, H - 20, 40, 650, 1100, -118, 14);
             }
         }
-        for (int i = 0; i < 2; i++) burst(rng.nextDouble() * W, -10, 1, 40, 120, 90, 10);
+        burst(rng.nextDouble() * W, -10, 1, 40, 120, 90, 10);
+        if (rng.nextBoolean()) burst(rng.nextDouble() * W, -10, 1, 40, 120, 90, 10);
         pops.removeIf(p -> now - p[2] > 450);
         Iterator<Confetti> it = confetti.iterator();
         while (it.hasNext()) {
@@ -1226,6 +1348,7 @@ public class GameLogic extends GameStory {
         heliY = 300;
         heliTilt = 0;
         skyScroll = 0;
+        schoolRevealStartSkyScroll = -1;
         lastBird = now;
         player.invulnerable = 0;
         hp = FLIGHT_START_HP;
@@ -1245,6 +1368,7 @@ public class GameLogic extends GameStory {
     public void retryFlight() {
         long now = System.currentTimeMillis();
         resetDialogTyping();
+        sanbaka.assets.SoundManager.stopHazardAndBossLoops();
         dialogIndex = flightRetryDialogIndex;
         screen = ROAD;
         lastFrameAt = now;
@@ -1261,7 +1385,7 @@ public class GameLogic extends GameStory {
         long cd = (long) (BossConfig.missileCooldownSec * 1000);
         if (now - lastMissileFiredAt < cd) return;
         lastMissileFiredAt = now;
-        missiles.add(new PlayerMissile(heliX + 28, heliY + 22, BossConfig.missileSpeed));
+        missiles.add(new PlayerMissile(heliX + 40, heliY + 35, BossConfig.missileSpeed));
     }
 
     public void detonateBomb(double bx, double by, long now) {
@@ -1292,9 +1416,32 @@ public class GameLogic extends GameStory {
         }
     }
 
+    private int updateDialogueBeep(long now, long startedAt, String fullText, int prevCount) {
+        long elapsedTyping = Math.max(0, now - startedAt);
+        int count = Math.min(fullText.length(), (int) (elapsedTyping * TYPEWRITER_CHARS_PER_SECOND / 1000));
+        if (count > prevCount) {
+            for (int i = Math.max(0, prevCount); i < count; i++) {
+                char ch = fullText.charAt(i);
+                if (!Character.isWhitespace(ch) && (i % 2 == 0)) {
+                    sanbaka.assets.SoundManager.playDialogueBeep();
+                    break;
+                }
+            }
+            return count;
+        }
+        return prevCount;
+    }
+
     public void updateFlight(long now) {
         double dt = Math.min((now - lastFrameAt) / 1000.0, 0.05);
         lastFrameAt = now;
+        if (isBossIntroDialogueActive()) {
+            left = right = up = down = keyE = false;
+            heliTilt += (0 - heliTilt) * Math.min(1.0, dt * 8);
+            skyScroll += 180 * dt;
+            boss.update(dt, now, heliX, heliY, this);
+            return;
+        }
         boolean isHitSlowed = (now < hitSlowUntil);
         currentProgressFactor = isHitSlowed ? hitSlowFactor : 1.0;
 
@@ -1405,6 +1552,7 @@ public class GameLogic extends GameStory {
                 m.active = false;
                 boss.takeMissileHit(BossConfig.missileDamage, now);
                 floatingTextManager.spawn(boss.x - boss.w * 0.25, boss.y, "missile_hit", true);
+                sanbaka.assets.SoundManager.playSfxDebounced("missile_hit_armor.wav", 0.65f, 80L);
                 mit.remove();
                 continue;
             }
@@ -1414,6 +1562,7 @@ public class GameLogic extends GameStory {
                     m.active = false;
                     ep.takeHit(BossConfig.missileDamage, now);
                     floatingTextManager.spawn(ep.x, ep.y, "missile_hit", true);
+                    sanbaka.assets.SoundManager.playSfxDebounced("missile_hit_armor.wav", 0.65f, 80L);
                     hitPlane = true;
                     break;
                 }
@@ -1539,12 +1688,32 @@ public class GameLogic extends GameStory {
                 it.remove();
             }
         }
+
+        // Start the school reveal at the exact scenery position where the boss is defeated.
+        if (boss != null && boss.defeated && schoolRevealStartSkyScroll < 0) {
+            schoolRevealStartSkyScroll = skyScroll;
+        }
     }
 
     @Override
     public void keyPressed(KeyEvent e) {
         if (menuTransitionTo >= 0) return;
         int key = e.getKeyCode();
+        if (screen == SCENES && secretHintDialog) {
+            if (key == KeyEvent.VK_ENTER || key == KeyEvent.VK_SPACE) {
+                long now = System.currentTimeMillis();
+                long revealDuration = (SECRET_HINT_DIALOG_TEXT.length() * 1000L
+                        + TYPEWRITER_CHARS_PER_SECOND - 1) / TYPEWRITER_CHARS_PER_SECOND;
+                if (now - typedDialogStartedAt < revealDuration) {
+                    typedDialogStartedAt = now - revealDuration;
+                    lastBeepCharCount = SECRET_HINT_DIALOG_TEXT.length();
+                } else {
+                    secretHintDialog = false;
+                }
+                repaint();
+            }
+            return;
+        }
         if (screen == MARIO) {
             if (key == KeyEvent.VK_ESCAPE) {
                 pauseGame();
@@ -1555,6 +1724,8 @@ public class GameLogic extends GameStory {
                 if (marioIntroMode) {
                     if (!marioIntroDialogueMode) {
                         marioIntroDialogueMode = true;
+                        marioIntroDialogueStartedAt = System.currentTimeMillis();
+                        lastBeepCharCount = 0;
                     } else {
                         if (revealMarioIntroDialogueImmediatelyIfTyping()) {
                             repaint();
@@ -1583,16 +1754,6 @@ public class GameLogic extends GameStory {
                     return;
                 }
             }
-            if (key == KeyEvent.VK_M && !marioStoryMode) {
-                marioIntroMode = false;
-                marioIntroDialogueMode = false;
-                if (marioGame != null) marioGame.skipToVictory();
-                marioStoryMode = true;
-                marioRewardDrawerOpenAt = 0;
-                fadeInStart = System.currentTimeMillis();
-                repaint();
-                return;
-            }
             if (!marioStoryMode && !marioIntroMode && marioGame != null) marioGame.keyPressed(key);
             return;
         }
@@ -1616,6 +1777,17 @@ public class GameLogic extends GameStory {
             return;
         }
         if (screen == ROAD) {
+            if (isBossIntroDialogueActive()) {
+                if (key == KeyEvent.VK_ENTER || key == KeyEvent.VK_SPACE) {
+                    if (revealBossIntroDialogueImmediatelyIfTyping()) {
+                        repaint();
+                        return;
+                    }
+                    boss.finishIntroDialogue(System.currentTimeMillis());
+                    repaint();
+                }
+                return;
+            }
             if (key == KeyEvent.VK_LEFT || key == KeyEvent.VK_A) left = true;
             if (key == KeyEvent.VK_RIGHT || key == KeyEvent.VK_D) right = true;
             if (key == KeyEvent.VK_UP || key == KeyEvent.VK_W) up = true;
@@ -1665,6 +1837,14 @@ public class GameLogic extends GameStory {
             }
         }
         else if (screen == ENDING_HE) {
+            if (happyEndingStartAt <= 0 || System.currentTimeMillis() - happyEndingStartAt < 3900) return;
+            int dayFiveAfterScene = sceneIndex(SC_AFTER, 4);
+            if (day == 4 && dayFiveAfterScene >= 0 && maxScene >= dayFiveAfterScene
+                    && !dayFiveAfterCompleted) {
+                dayFiveAfterCompleted = true;
+                sceneUnlockVersion++;
+                saveProgress();
+            }
             int secretIndex = sceneIndex(SC_SECRET, 4);
             if (secretIndex >= 0 && sceneUnlocked(secretIndex)) {
                 dialogIndex = scenes.get(secretIndex).index + 1;
@@ -1683,6 +1863,7 @@ public class GameLogic extends GameStory {
             }
         }
         else if (screen == ENDING_SE) {
+            if (secretEndingStartAt <= 0 || System.currentTimeMillis() - secretEndingStartAt < 3900) return;
             screen = TITLE;
             menuSel = 0;
             dialogIndex = 0;
