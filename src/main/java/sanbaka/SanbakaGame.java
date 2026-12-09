@@ -299,8 +299,8 @@ public class SanbakaGame extends GameScreenRenderer {
     }
 
     private static BufferedImage loadGameIcon() {
-        File iconFile = sanbaka.assets.AppPaths.findFirstExistingFile("assets/avatars/sbk.png");
-        if (iconFile != null) {
+        File iconFile = new File("assets/avatars/sbk.png");
+        if (iconFile.isFile()) {
             try { return javax.imageio.ImageIO.read(iconFile); }
             catch (Exception ignored) {}
         }
