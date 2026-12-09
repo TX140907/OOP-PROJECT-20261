@@ -1,6 +1,9 @@
 name: Build macOS app
 
 on:
+  push:
+    branches:
+      - tolam
   workflow_dispatch:
 
 permissions:
