@@ -312,12 +312,12 @@ public class SanbakaGame extends GameScreenRenderer {
     }
 
     private static BufferedImage loadGameIcon() {
-        File iconFile = new File("assets/avatars/sbk.png");
-        if (iconFile.isFile()) {
+        File iconFile = sanbaka.assets.AppPaths.findFirstExistingFile("assets/avatars/Sanbaka.jpg");
+        if (iconFile != null) {
             try { return javax.imageio.ImageIO.read(iconFile); }
             catch (Exception ignored) {}
         }
-        try (InputStream in = SanbakaGame.class.getResourceAsStream("/avatars/sbk.png")) {
+        try (InputStream in = SanbakaGame.class.getResourceAsStream("/avatars/Sanbaka.jpg")) {
             return in == null ? null : javax.imageio.ImageIO.read(in);
         } catch (Exception ignored) {
             return null;
